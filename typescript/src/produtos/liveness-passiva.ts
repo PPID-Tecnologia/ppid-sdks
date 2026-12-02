@@ -1,5 +1,5 @@
 import type { LivenessPassivaEnvioDto, LivenessPassivaResultadoDto } from '../gerado/models/index.js';
-import { aguardar, lerComRetryAfter } from './aguardar.js';
+import { aguardar, lerComRetryAfter, type OpcoesAguardarOperacao } from './aguardar.js';
 import { cabecalhosCriacao, type Contexto, exigir, exigirId } from './contexto.js';
 import { type Imagem, imagemParaBuffer } from './imagem.js';
 
@@ -40,7 +40,7 @@ export class LivenessPassiva {
     const uploadToken = exigirId(operacao.uploadToken, 'a abertura da liveness passiva');
     // Esta rota está na lista de repetição segura: o núcleo repete sozinho se a resposta se perder.
     await api.v1.livenessPassiva.byId(id).imagem.post(envio, { headers: { Authorization: `Bearer ${uploadToken}` } });
-    return this.aguardar(id, params.prazoMs ?? PRAZO_LIVENESS_PASSIVA_MS, params.cancelamento);
+    return this.aguardar(id, { prazoMs: params.prazoMs, cancelamento: params.cancelamento });
   }
 
   async obter(id: string): Promise<LivenessPassivaResultadoDto> {
@@ -48,12 +48,12 @@ export class LivenessPassiva {
   }
 
   /** Espera `estado: concluida`. */
-  aguardar(id: string, prazoMs: number = PRAZO_LIVENESS_PASSIVA_MS, cancelamento?: AbortSignal): Promise<LivenessPassivaResultadoDto> {
+  aguardar(id: string, opcoes: OpcoesAguardarOperacao = {}): Promise<LivenessPassivaResultadoDto> {
     const { relogio } = this.#c.interno;
     return aguardar<LivenessPassivaResultadoDto>(
-      () => lerComRetryAfter((config) => this.#c.api.v1.livenessPassiva.byId(id).get(config), relogio, 'a liveness passiva'),
+      (sinal) => lerComRetryAfter((config) => this.#c.api.v1.livenessPassiva.byId(id).get(config), relogio, 'a liveness passiva', sinal),
       (resultado) => resultado.estado === 'concluida',
-      { prazoMs, cancelamento, operacaoId: id, relogio },
+      { prazoMs: opcoes.prazoMs ?? PRAZO_LIVENESS_PASSIVA_MS, cancelamento: opcoes.cancelamento, operacaoId: id, relogio },
     );
   }
 }

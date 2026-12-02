@@ -110,6 +110,27 @@ describe('dossiês', () => {
     expect(Date.now() - inicio).toBeLessThan(3000);
   });
 
+  it('cancelamento alcança a leitura em voo (servidor segura o GET aberto)', async () => {
+    const { srv, cliente } = await montar(() => undefined);
+    const controle = new AbortController();
+    setTimeout(() => controle.abort(new Error('cancelado')), 200);
+    const inicio = Date.now();
+    const erro = await cliente.dossies.aguardar('dos_a', { cancelamento: controle.signal }).catch((e: unknown) => e);
+    expect((erro as Error).message).toBe('cancelado');
+    expect(Date.now() - inicio).toBeLessThan(2000);
+    expect(srv.doCaminho('GET', '/v1/dossies/dos_a')).toHaveLength(1);
+  });
+
+  it('prazo vencido com o GET em voo vira PpidTempoEsgotado sem esperar o timeoutMs', async () => {
+    const { srv, cliente } = await montar(() => undefined);
+    const inicio = Date.now();
+    const erro = await cliente.facematch.aguardar('fcm_a', { prazoMs: 300 }).catch((e: unknown) => e);
+    expect(erro).toBeInstanceOf(PpidTempoEsgotado);
+    expect((erro as PpidTempoEsgotado).operacaoId).toBe('fcm_a');
+    expect(Date.now() - inicio).toBeLessThan(2000);
+    expect(srv.doCaminho('GET', '/v1/facematch/fcm_a')).toHaveLength(1);
+  });
+
   it('criarEAguardarResultado cria com Idempotency-Key e cenário, espera e lê o resultado', async () => {
     const relogio = new RelogioFalso();
     const { srv, cliente } = await montar(

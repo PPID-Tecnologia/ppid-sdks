@@ -1,6 +1,6 @@
 import type { FacematchImagesDto, FacematchResultDto, OpenFacematchDto } from '../gerado/models/index.js';
 import { PpidError } from '../nucleo/erros.js';
-import { aguardar, lerComRetryAfter } from './aguardar.js';
+import { aguardar, lerComRetryAfter, type OpcoesAguardarOperacao } from './aguardar.js';
 import { baixarPdf, cabecalhosCriacao, type Contexto, exigir, exigirId } from './contexto.js';
 import { type Imagem, imagemParaBuffer } from './imagem.js';
 
@@ -65,7 +65,7 @@ export class Facematch {
         if (atual.estado === 'aberta') throw repeticao;
       }
     }
-    return this.aguardar(id, params.prazoMs ?? PRAZO_FACEMATCH_MS, params.cancelamento);
+    return this.aguardar(id, { prazoMs: params.prazoMs, cancelamento: params.cancelamento });
   }
 
   async obter(id: string): Promise<FacematchResultDto> {
@@ -73,12 +73,12 @@ export class Facematch {
   }
 
   /** Espera `estado: concluida`. */
-  aguardar(id: string, prazoMs: number = PRAZO_FACEMATCH_MS, cancelamento?: AbortSignal): Promise<FacematchResultDto> {
+  aguardar(id: string, opcoes: OpcoesAguardarOperacao = {}): Promise<FacematchResultDto> {
     const { relogio } = this.#c.interno;
     return aguardar<FacematchResultDto>(
-      () => lerComRetryAfter((config) => this.#c.api.v1.facematch.byId(id).get(config), relogio, 'o FaceMatch'),
+      (sinal) => lerComRetryAfter((config) => this.#c.api.v1.facematch.byId(id).get(config), relogio, 'o FaceMatch', sinal),
       (resultado) => resultado.estado === 'concluida',
-      { prazoMs, cancelamento, operacaoId: id, relogio },
+      { prazoMs: opcoes.prazoMs ?? PRAZO_FACEMATCH_MS, cancelamento: opcoes.cancelamento, operacaoId: id, relogio },
     );
   }
 

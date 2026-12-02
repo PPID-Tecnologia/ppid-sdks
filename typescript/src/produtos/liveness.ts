@@ -68,7 +68,7 @@ export class Liveness {
     const expiraEm = this.#expiracoes.get(id);
     const prazoMs = opcoes.prazoMs ?? (expiraEm !== undefined ? Math.max(0, expiraEm - relogio.agora()) + FOLGA_LIVENESS_MS : PRAZO_LIVENESS_SEM_EXPIRACAO_MS);
     return aguardar<LivenessResultDto>(
-      () => lerComRetryAfter((config) => this.#c.api.v1.liveness.sessoes.byId(id).get(config), relogio, 'a sessão de liveness'),
+      (sinal) => lerComRetryAfter((config) => this.#c.api.v1.liveness.sessoes.byId(id).get(config), relogio, 'a sessão de liveness', sinal),
       (resultado) => resultado.estado !== null && resultado.estado !== undefined && ESTADOS_FINAIS.has(resultado.estado),
       { prazoMs, cancelamento: opcoes.cancelamento, operacaoId: id, relogio },
     );

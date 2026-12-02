@@ -8,6 +8,16 @@ import { erroDeRede, type ProvedorToken } from './token.js';
 
 type Opcoes = Record<string, RequestOption> | undefined;
 
+export const SinalOptionKey = 'PpidSinalOptionKey';
+
+/** Opção de requisição que leva um `AbortSignal` (cancelamento/prazo do chamador) até a cadeia de middlewares. */
+export class SinalOption implements RequestOption {
+  constructor(readonly signal: AbortSignal) {}
+  getKey(): string {
+    return SinalOptionKey;
+  }
+}
+
 /** Converte `"POST /v1/x/{id}/y"` em método + expressão do caminho (`{x}` = um segmento). */
 function compilar(entradas: readonly string[]): { metodo: string; caminho: RegExp }[] {
   return entradas.map((entrada) => {
@@ -124,7 +134,9 @@ export class RetentativaHandler extends Base {
       !ehStream(init.body) &&
       (!naoIdempotente || cabecalhosDe(init).has('Idempotency-Key') || casa(REPETICAO_SEGURA, metodo, caminho));
     const limite = repetivel ? maxRetentativas : 0;
-    const cancelamento = init.signal ?? undefined;
+    const doOpcao = (opcoes?.[SinalOptionKey] as SinalOption | undefined)?.signal;
+    const externos = [init.signal, doOpcao].filter((x): x is AbortSignal => !!x);
+    const cancelamento = externos.length > 1 ? AbortSignal.any(externos) : externos[0];
 
     for (let tentativa = 0; ; tentativa += 1) {
       // O prazo cobre só até os cabeçalhos: com eles em mãos o relógio para, e ler o corpo (ex.: PDF em stream)

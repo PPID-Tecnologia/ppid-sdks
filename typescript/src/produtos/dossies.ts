@@ -49,7 +49,7 @@ export class Dossies {
   async aguardar(id: string, opcoes: OpcoesAguardarDossie = {}): Promise<DossierDto> {
     const { relogio } = this.#c.interno;
     return aguardar<DossierDto>(
-      () => lerComRetryAfter((config) => this.#c.api.v1.dossies.byDossierId(id).get(config), relogio, 'o dossiê'),
+      (sinal) => lerComRetryAfter((config) => this.#c.api.v1.dossies.byDossierId(id).get(config), relogio, 'o dossiê', sinal),
       (dossie) => dossie.outcome !== null && dossie.outcome !== undefined,
       { prazoMs: opcoes.prazoMs ?? PRAZO_DOSSIE_MS, cancelamento: opcoes.cancelamento, operacaoId: id, relogio },
     );
