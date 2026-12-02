@@ -512,6 +512,7 @@ public sealed class NucleoTests : IAsyncLifetime
             c.Cliente.Api.ToString()!,
             new PpidClientOptions { Chave = c.Chave.Chave }.ToString(),
             JsonSerializer.Serialize(c.Cliente),
+            JsonSerializer.Serialize(new PpidClientOptions { Chave = c.Chave.Chave }),
             JsonSerializer.Serialize(c.Cliente.Interno),
             JsonSerializer.Serialize<object>(c.Cliente.Interno.ProvedorToken),
         };

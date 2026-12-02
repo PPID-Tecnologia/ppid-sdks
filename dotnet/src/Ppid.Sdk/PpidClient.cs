@@ -11,7 +11,7 @@ namespace Ppid.Sdk;
 public sealed class PpidClientOptions
 {
     /// <summary>Chave de API (<c>sbx_key_…</c> ou <c>live_key_…</c>). Obrigatória.</summary>
-    public string? Chave { get; set; }
+    public string? Chave { internal get; set; }
 
     /// <summary>Padrão <c>https://ppid.api.br</c>.</summary>
     public string? UrlBase { get; set; }
