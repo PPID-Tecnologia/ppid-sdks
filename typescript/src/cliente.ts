@@ -39,9 +39,9 @@ export interface NucleoInterno {
 export class PpidClient {
   readonly ambiente: Ambiente;
   /** Cliente Kiota gerado, já com token, idempotência e retentativa. */
-  readonly api: PpidApi;
-  /** @internal */
-  readonly interno: NucleoInterno;
+  declare readonly api: PpidApi;
+  /** @internal Não enumerável: não aparece em JSON.stringify nem em util.inspect do cliente. */
+  declare readonly interno: NucleoInterno;
 
   constructor(opcoes: OpcoesPpidClient) {
     const { clientId, ambiente } = lerChave(opcoes.chave);
@@ -63,7 +63,11 @@ export class PpidClient {
     adaptador.baseUrl = urlBase;
 
     this.ambiente = ambiente;
-    this.api = createPpidApi(adaptador);
-    this.interno = { urlBase, timeoutMs, maxRetentativas, relogio, logger, provedorToken };
+    // Não enumerável: o proxy do Kiota não é serializável e não deve vazar em log do cliente.
+    Object.defineProperty(this, 'api', { value: createPpidApi(adaptador), enumerable: false });
+    Object.defineProperty(this, 'interno', {
+      value: { urlBase, timeoutMs, maxRetentativas, relogio, logger, provedorToken } satisfies NucleoInterno,
+      enumerable: false,
+    });
   }
 }

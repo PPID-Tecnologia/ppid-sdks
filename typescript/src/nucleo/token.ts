@@ -26,21 +26,28 @@ interface TokenEmCache {
 
 /** Troca a chave de API por um token de 60 s e o guarda; uma única troca em voo atende todas as chamadas. */
 export class ProvedorToken {
-  private cache?: TokenEmCache;
-  private emVoo?: Promise<string>;
+  // Campos #privados de verdade (não aparecem em JSON.stringify nem util.inspect). A chave não é guardada:
+  // só o cabeçalho Basic já montado.
+  #cache?: TokenEmCache;
+  #emVoo?: Promise<string>;
+  readonly #basic: string;
+  readonly #opcoes: Omit<OpcoesProvedorToken, 'chave'>;
 
-  constructor(private readonly opcoes: OpcoesProvedorToken) {}
+  constructor({ chave, ...opcoes }: OpcoesProvedorToken) {
+    this.#basic = `Basic ${btoa(`${opcoes.clientId}:${chave}`)}`;
+    this.#opcoes = opcoes;
+  }
 
   /** Token válido (renovado quando faltam ≤ 10 s). */
   obter(): Promise<string> {
-    const { relogio } = this.opcoes;
-    if (this.cache && relogio.agora() < this.cache.expiraEm - FOLGA_RENOVACAO_MS) return Promise.resolve(this.cache.valor);
-    if (!this.emVoo) {
-      this.emVoo = this.trocar().finally(() => {
-        this.emVoo = undefined;
+    const { relogio } = this.#opcoes;
+    if (this.#cache && relogio.agora() < this.#cache.expiraEm - FOLGA_RENOVACAO_MS) return Promise.resolve(this.#cache.valor);
+    if (!this.#emVoo) {
+      this.#emVoo = this.trocar().finally(() => {
+        this.#emVoo = undefined;
       });
     }
-    return this.emVoo;
+    return this.#emVoo;
   }
 
   /**
@@ -48,13 +55,12 @@ export class ProvedorToken {
    * provocam uma só nova troca).
    */
   invalidar(token?: string): void {
-    if (token === undefined || this.cache?.valor === token) this.cache = undefined;
+    if (token === undefined || this.#cache?.valor === token) this.#cache = undefined;
   }
 
   private async trocar(): Promise<string> {
-    const { urlBase, clientId, chave, relogio, logger, timeoutMs, maxRetentativas } = this.opcoes;
-    const chamar = this.opcoes.fetch ?? fetch;
-    const credencial = btoa(`${clientId}:${chave}`);
+    const { urlBase, relogio, logger, timeoutMs, maxRetentativas } = this.#opcoes;
+    const chamar = this.#opcoes.fetch ?? fetch;
     for (let tentativa = 0; ; tentativa += 1) {
       const podeRepetir = tentativa < maxRetentativas;
       let resposta: Response;
@@ -62,7 +68,7 @@ export class ProvedorToken {
         resposta = await chamar(`${urlBase}/v1/oauth/token`, {
           method: 'POST',
           headers: {
-            Authorization: `Basic ${credencial}`,
+            Authorization: this.#basic,
             'Content-Type': 'application/x-www-form-urlencoded',
             Accept: 'application/json',
           },
@@ -82,7 +88,7 @@ export class ProvedorToken {
         if (typeof corpo?.access_token !== 'string' || typeof corpo.expires_in !== 'number') {
           throw new PpidError({ status: resposta.status, code: 'RESPOSTA_INVALIDA', title: 'Resposta de token inválida', detail: 'A troca de token não devolveu access_token e expires_in.' });
         }
-        this.cache = { valor: corpo.access_token, expiraEm: relogio.agora() + corpo.expires_in * 1000 };
+        this.#cache = { valor: corpo.access_token, expiraEm: relogio.agora() + corpo.expires_in * 1000 };
         logger?.log('debug', 'token.trocado', { expiraEmSegundos: corpo.expires_in });
         return corpo.access_token;
       }

@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PpidClient, PpidError, type OpcoesPpidClient } from '../src/index.js';
 import {
@@ -285,6 +286,24 @@ describe('núcleo', () => {
     expect(tudo).toContain('http.erro');
     expect(tudo).toContain('token.trocado');
     for (const segredo of [chave.chave, chave.segredo, 'tok-', 'upl-super-secreto', 'Bearer', 'Basic']) expect(tudo).not.toContain(segredo);
+  });
+
+  it('C18 chave e token não aparecem ao serializar ou inspecionar o cliente', async () => {
+    const { chave, cliente } = await montar(lista);
+    await cliente.api.v1.dossies.get(); // deixa um token em cache
+    const saidas = [
+      JSON.stringify(cliente),
+      JSON.stringify(cliente.interno),
+      JSON.stringify(cliente.interno.provedorToken),
+      inspect(cliente, { depth: null }),
+      inspect(cliente.interno, { depth: null, showHidden: true }),
+      String(cliente),
+    ];
+    for (const saida of saidas) {
+      expect(saida).not.toContain(chave.chave);
+      expect(saida).not.toContain(chave.segredo);
+      expect(saida).not.toContain('tok-1');
+    }
   });
 
   it('C20 servidor que aceita e não responde, com timeoutMs 200, repete e termina com PpidError de tempo em menos de 4 s', async () => {
