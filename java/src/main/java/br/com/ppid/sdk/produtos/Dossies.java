@@ -187,7 +187,8 @@ public final class Dossies {
     public DossierDto aguardar(String id, OpcoesAguardar opcoes) {
         return Aguardar.aguardar(
                 o -> api.v1().dossies().byDossierId(id).get(cfg -> cfg.options.addAll(o)),
-                dossie -> dossie.getOutcome() != null,
+                // settledAt cobre um outcome novo no servidor que o enum gerado não conhece (viria nulo).
+                dossie -> dossie.getOutcome() != null || dossie.getSettledAt() != null,
                 opcoes.prazoOu(PRAZO_PADRAO), id, interno.relogio(), "o dossiê");
     }
 

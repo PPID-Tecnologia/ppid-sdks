@@ -125,6 +125,16 @@ class ProdutosTest {
     }
 
     @Test
+    void C13_outcome_desconhecido_com_settledAt_conta_como_assentado() {
+        Cenario c = montar((ch, n) -> json(200, dossie("settled", null, "dos_novo").replace("\"settledAt\":null",
+                "\"settledAt\":\"" + AGORA + "\"").replace("\"outcome\":null", "\"outcome\":\"novo_valor\"")),
+                b -> b.relogio(new RelogioFalso()));
+        DossierDto d = c.cliente.dossies().aguardar("dos_novo");
+        assertEquals(AGORA, d.getSettledAt());
+        assertEquals(1, c.srv.doCaminho("GET", "/v1/dossies/dos_novo").size());
+    }
+
+    @Test
     void C13_sem_Retry_After_espera_2_s_entre_leituras() {
         RelogioFalso relogio = new RelogioFalso();
         Cenario c = montar((ch, n) -> json(200, n < 1 ? dossie("admitted", null, "dos_a") : dossie("settled", "complete", "dos_a")),
