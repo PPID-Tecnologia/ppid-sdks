@@ -1,0 +1,48 @@
+{
+  "name": "@ppid-tecnologia/sdk",
+  "version": "0.1.0",
+  "description": "SDK de servidor da PPID: troca a chave de API por token, repete com segurança e mapeia erros.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run test/nucleo.test.ts"
+  },
+  "packageManager": "pnpm@11.9.0",
+  "dependencies": {
+    "@microsoft/kiota-abstractions": "1.0.0-preview.115",
+    "@microsoft/kiota-http-fetchlibrary": "1.0.0-preview.115",
+    "@microsoft/kiota-serialization-form": "1.0.0-preview.115",
+    "@microsoft/kiota-serialization-json": "1.0.0-preview.115",
+    "@microsoft/kiota-serialization-multipart": "1.0.0-preview.115",
+    "@microsoft/kiota-serialization-text": "1.0.0-preview.115"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "tsup": "9.0.0",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}
