@@ -1,6 +1,7 @@
 // Regenera os clientes Kiota das três linguagens a partir de contrato/openapi.json.
 // Uso: node scripts/gerar.mjs   (exige Docker; o Kiota roda pela imagem oficial)
 import { spawnSync } from 'node:child_process';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gravarOperacoes } from './operacoes.mjs';
 
@@ -14,6 +15,32 @@ const LINGUAGENS = [
   { linguagem: 'Java', namespace: 'br.com.ppid.sdk.gerado', pasta: 'java/src/main/java/br/com/ppid/sdk/gerado' },
   { linguagem: 'CSharp', namespace: 'Ppid.Sdk.Gerado', pasta: 'dotnet/src/Ppid.Sdk/Gerado' },
 ];
+
+const PACOTE_MODELS_JAVA = 'br.com.ppid.sdk.gerado.models';
+
+/**
+ * O Kiota 1.39.0 (Java) emite, em pacotes de rota, `class X extends X` (mesmo nome do modelo, sem importá-lo):
+ * herança cíclica, não compila. Qualifica o pai pelo pacote dos modelos. Pura e idempotente.
+ */
+export function corrigirHerancaCiclica(fonte, pacoteModels = PACOTE_MODELS_JAVA) {
+  return fonte.replace(/class (\w+) extends \1\b/g, `class $1 extends ${pacoteModels}.$1`);
+}
+
+/** Aplica `corrigirHerancaCiclica` a todos os .java da pasta e registra os arquivos alterados. */
+export function corrigirHerancaCiclicaJava(pasta) {
+  const percorrer = (dir) =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? percorrer(`${dir}/${e.name}`) : e.name.endsWith('.java') ? [`${dir}/${e.name}`] : [],
+    );
+  for (const caminho of percorrer(pasta)) {
+    const fonte = readFileSync(caminho, 'latin1');
+    const novo = corrigirHerancaCiclica(fonte);
+    if (novo !== fonte) {
+      writeFileSync(caminho, novo, 'latin1');
+      console.log(`  herança cíclica corrigida: ${caminho}`);
+    }
+  }
+}
 
 export function gerar() {
   const dir = fileURLToPath(raiz).replace(/[\/]$/, '');
@@ -31,6 +58,7 @@ export function gerar() {
       env: { ...process.env, MSYS_NO_PATHCONV: '1', MSYS2_ARG_CONV_EXCL: '*' },
     });
     if (r.status !== 0) throw new Error(`Kiota falhou para ${linguagem} (status ${r.status})`);
+    if (linguagem === 'Java') corrigirHerancaCiclicaJava(fileURLToPath(new URL(pasta, raiz)));
   }
 }
 

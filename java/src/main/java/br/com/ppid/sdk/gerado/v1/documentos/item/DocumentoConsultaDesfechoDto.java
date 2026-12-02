@@ -7,7 +7,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 @jakarta.annotation.Generated("com.microsoft.kiota")
-public class DocumentoConsultaDesfechoDto extends DocumentoConsultaDesfechoDto implements Parsable {
+public class DocumentoConsultaDesfechoDto extends br.com.ppid.sdk.gerado.models.DocumentoConsultaDesfechoDto implements Parsable {
     /**
      * Instantiates a new {@link DocumentoConsultaDesfechoDto} and sets the default values.
      */
