@@ -1,0 +1,37 @@
+{
+  "descriptionHash": "190A364D070F93F954E74A1C3C6064865FB0BD11FC9D2993E39FDFE0D8B6C0605CE022E042BF27C0C172F1AE9F8C60E757206A72F76AD8726C45B0CDCCEE4F1B",
+  "descriptionLocation": "../../../contrato/openapi.json",
+  "lockFileVersion": "1.0.0",
+  "kiotaVersion": "1.39.0",
+  "clientClassName": "PpidApi",
+  "typeAccessModifier": "Public",
+  "clientNamespaceName": "gerado",
+  "language": "TypeScript",
+  "usesBackingStore": false,
+  "excludeBackwardCompatible": false,
+  "includeAdditionalData": true,
+  "disableSSLValidation": false,
+  "serializers": [
+    "Microsoft.Kiota.Serialization.Json.JsonSerializationWriterFactory",
+    "Microsoft.Kiota.Serialization.Text.TextSerializationWriterFactory",
+    "Microsoft.Kiota.Serialization.Form.FormSerializationWriterFactory",
+    "Microsoft.Kiota.Serialization.Multipart.MultipartSerializationWriterFactory"
+  ],
+  "deserializers": [
+    "Microsoft.Kiota.Serialization.Json.JsonParseNodeFactory",
+    "Microsoft.Kiota.Serialization.Text.TextParseNodeFactory",
+    "Microsoft.Kiota.Serialization.Form.FormParseNodeFactory"
+  ],
+  "structuredMimeTypes": [
+    "application/json",
+    "text/plain;q=0.9",
+    "application/x-www-form-urlencoded;q=0.2",
+    "multipart/form-data;q=0.1"
+  ],
+  "includePatterns": [],
+  "excludePatterns": [
+    "/v1/oauth/token"
+  ],
+  "disabledValidationRules": [],
+  "allowedExternalOrigins": []
+}
