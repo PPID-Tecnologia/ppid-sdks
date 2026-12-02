@@ -1,6 +1,7 @@
 package br.com.ppid.sdk;
 
 import br.com.ppid.sdk.gerado.PpidApi;
+import br.com.ppid.sdk.nucleo.CancelamentoInterceptor;
 import br.com.ppid.sdk.nucleo.Chave;
 import br.com.ppid.sdk.nucleo.ErroInterceptor;
 import br.com.ppid.sdk.nucleo.IdempotenciaInterceptor;
@@ -10,6 +11,10 @@ import br.com.ppid.sdk.nucleo.ProvedorToken;
 import br.com.ppid.sdk.nucleo.Relogio;
 import br.com.ppid.sdk.nucleo.RetentativaInterceptor;
 import br.com.ppid.sdk.nucleo.TokenInterceptor;
+import br.com.ppid.sdk.produtos.Dossies;
+import br.com.ppid.sdk.produtos.Facematch;
+import br.com.ppid.sdk.produtos.Liveness;
+import br.com.ppid.sdk.produtos.LivenessPassiva;
 import com.microsoft.kiota.authentication.AnonymousAuthenticationProvider;
 import com.microsoft.kiota.http.KiotaClientFactory;
 import com.microsoft.kiota.http.OkHttpRequestAdapter;
@@ -36,6 +41,10 @@ public final class PpidClient {
     private final String ambiente;
     private final PpidApi api;
     private final NucleoInterno interno;
+    private final Dossies dossies;
+    private final Facematch facematch;
+    private final LivenessPassiva livenessPassiva;
+    private final Liveness liveness;
 
     private PpidClient(Builder b) {
         Chave chave = Chave.ler(b.chave);
@@ -48,6 +57,7 @@ public final class PpidClient {
 
         List<Interceptor> cadeia = new ArrayList<>();
         cadeia.add(new ErroInterceptor(b.logger));
+        cadeia.add(new CancelamentoInterceptor());
         cadeia.add(new IdempotenciaInterceptor());
         cadeia.add(new RetentativaInterceptor(maxRetentativas, timeout, relogio, b.logger));
         cadeia.add(new TokenInterceptor(provedor));
@@ -70,6 +80,10 @@ public final class PpidClient {
         this.ambiente = chave.ambiente();
         this.api = new PpidApi(adaptador);
         this.interno = new NucleoInterno(urlBase, timeout, maxRetentativas, relogio, b.logger, provedor, http);
+        this.dossies = new Dossies(api, interno);
+        this.facematch = new Facematch(api, interno);
+        this.livenessPassiva = new LivenessPassiva(api, interno);
+        this.liveness = new Liveness(api, interno);
     }
 
     public static Builder builder() {
@@ -84,6 +98,26 @@ public final class PpidClient {
     /** Cliente Kiota gerado, já com token, idempotência e retentativa. */
     public PpidApi api() {
         return api;
+    }
+
+    /** Dossiês: criar, aguardar o desfecho, ler o resultado e cancelar. */
+    public Dossies dossies() {
+        return dossies;
+    }
+
+    /** FaceMatch: documento contra selfie ou contra uma Liveness aprovada. */
+    public Facematch facematch() {
+        return facematch;
+    }
+
+    /** Liveness passiva: uma foto, um desfecho. */
+    public LivenessPassiva livenessPassiva() {
+        return livenessPassiva;
+    }
+
+    /** Liveness ativa: abre a sessão de captura e lê o resultado. */
+    public Liveness liveness() {
+        return liveness;
     }
 
     /** Uso interno das fachadas de produto; não faz parte da API estável. */
