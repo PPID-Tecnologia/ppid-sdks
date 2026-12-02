@@ -1,6 +1,7 @@
 import { inspect } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PpidClient, PpidError, type OpcoesPpidClient } from '../src/index.js';
+import { lerRetryAfter } from '../src/nucleo/retry-after.js';
 import {
   CAMINHO_TOKEN,
   derrubar,
@@ -177,6 +178,15 @@ describe('núcleo', () => {
     const { cliente } = await montar((_c, res, n) => (n === 0 ? problema(res, 503, {}, { 'Retry-After': data }) : responder(res, 200, { itens: [] })), { relogio });
     await cliente.api.v1.dossies.get();
     expect(relogio.esperas[0]).toBe(2000);
+  });
+
+  it('C07b só aceita data em IMF-fixdate (outros formatos de data são ignorados)', () => {
+    const agora = Date.parse('2026-12-02T12:00:00Z');
+    expect(lerRetryAfter('Wed, 02 Dec 2026 12:00:05 GMT', agora)).toBe(5000);
+    expect(lerRetryAfter('Wednesday, 02-Dec-26 12:00:05 GMT', agora)).toBeUndefined();
+    expect(lerRetryAfter('2026-12-02T12:00:05Z', agora)).toBeUndefined();
+    expect(lerRetryAfter('Wed Dec  2 12:00:05 2026', agora)).toBeUndefined();
+    expect(lerRetryAfter('3', agora)).toBe(3000);
   });
 
   it('C08 quatro 503 com o padrão de 3 retentativas dão PpidError 503 após 4 tentativas', async () => {

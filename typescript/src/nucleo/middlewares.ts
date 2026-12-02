@@ -127,12 +127,18 @@ export class RetentativaHandler extends Base {
     const cancelamento = init.signal ?? undefined;
 
     for (let tentativa = 0; ; tentativa += 1) {
-      const sinais = [AbortSignal.timeout(timeoutMs)];
+      // O prazo cobre só até os cabeçalhos: com eles em mãos o relógio para, e ler o corpo (ex.: PDF em stream)
+      // não é abortado. Só o cancelamento do chamador continua valendo.
+      const prazo = new AbortController();
+      const temporizador = setTimeout(() => prazo.abort(new DOMException(`Tempo esgotado (${timeoutMs} ms)`, 'TimeoutError')), timeoutMs);
+      const sinais = [prazo.signal];
       if (cancelamento) sinais.push(cancelamento);
       let resposta: Response;
       try {
         resposta = await this.seguinte(url, { ...init, signal: AbortSignal.any(sinais) }, opcoes);
+        clearTimeout(temporizador);
       } catch (erro) {
+        clearTimeout(temporizador);
         if (cancelamento?.aborted) throw erro;
         if (erro instanceof PpidError) throw erro;
         const tempo = erro instanceof Error && (erro.name === 'TimeoutError' || erro.name === 'AbortError');

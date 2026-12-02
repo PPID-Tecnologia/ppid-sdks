@@ -1,10 +1,14 @@
 import { AnonymousAuthenticationProvider } from '@microsoft/kiota-abstractions';
-import { FetchRequestAdapter, KiotaClientFactory } from '@microsoft/kiota-http-fetchlibrary';
+import { FetchRequestAdapter, type HttpClient, HeadersInspectionHandler, KiotaClientFactory } from '@microsoft/kiota-http-fetchlibrary';
 import { createPpidApi, type PpidApi } from './gerado/ppidApi.js';
 import { type Ambiente, lerChave } from './nucleo/chave.js';
 import { ErroHandler, IdempotenciaHandler, RetentativaHandler, TokenHandler } from './nucleo/middlewares.js';
 import { type PpidLogger, type Relogio, relogioPadrao } from './nucleo/relogio.js';
 import { ProvedorToken } from './nucleo/token.js';
+import { Dossies } from './produtos/dossies.js';
+import { Facematch } from './produtos/facematch.js';
+import { Liveness } from './produtos/liveness.js';
+import { LivenessPassiva } from './produtos/liveness-passiva.js';
 
 export const URL_BASE_PADRAO = 'https://ppid.api.br';
 
@@ -30,6 +34,8 @@ export interface NucleoInterno {
   relogio: Relogio;
   logger?: PpidLogger;
   provedorToken: ProvedorToken;
+  /** Cliente HTTP com a cadeia completa (erro, idempotência, retentativa, token); usado nos PDFs em stream. */
+  http: HttpClient;
 }
 
 /**
@@ -42,6 +48,11 @@ export class PpidClient {
   declare readonly api: PpidApi;
   /** @internal Não enumerável: não aparece em JSON.stringify nem em util.inspect do cliente. */
   declare readonly interno: NucleoInterno;
+  /** Dossiês: criar, aguardar o desfecho, ler o resultado e cancelar. */
+  declare readonly dossies: Dossies;
+  declare readonly facematch: Facematch;
+  declare readonly livenessPassiva: LivenessPassiva;
+  declare readonly liveness: Liveness;
 
   constructor(opcoes: OpcoesPpidClient) {
     const { clientId, ambiente } = lerChave(opcoes.chave);
@@ -52,9 +63,11 @@ export class PpidClient {
     const { logger } = opcoes;
 
     const provedorToken = new ProvedorToken({ urlBase, clientId, chave: opcoes.chave, relogio, logger, timeoutMs, maxRetentativas });
-    // Ordem, de fora para dentro: erro → idempotência → retentativa → token → fetch.
+    // Ordem, de fora para dentro: erro → inspeção de cabeçalhos (só para quem pede, ex.: `Retry-After` do aguardar)
+    // → idempotência → retentativa → token → fetch.
     const http = KiotaClientFactory.create(undefined, [
       new ErroHandler(logger),
+      new HeadersInspectionHandler(),
       new IdempotenciaHandler(),
       new RetentativaHandler({ maxRetentativas, timeoutMs, relogio, logger }),
       new TokenHandler(provedorToken),
@@ -65,9 +78,13 @@ export class PpidClient {
     this.ambiente = ambiente;
     // Não enumerável: o proxy do Kiota não é serializável e não deve vazar em log do cliente.
     Object.defineProperty(this, 'api', { value: createPpidApi(adaptador), enumerable: false });
-    Object.defineProperty(this, 'interno', {
-      value: { urlBase, timeoutMs, maxRetentativas, relogio, logger, provedorToken } satisfies NucleoInterno,
-      enumerable: false,
-    });
+    const interno: NucleoInterno = { urlBase, timeoutMs, maxRetentativas, relogio, logger, provedorToken, http };
+    Object.defineProperty(this, 'interno', { value: interno, enumerable: false });
+    // Fachadas também não enumeráveis: o cliente continua sem expor nada além de `ambiente` em JSON/inspect.
+    const contexto = { api: this.api, interno };
+    Object.defineProperty(this, 'dossies', { value: new Dossies(contexto), enumerable: false });
+    Object.defineProperty(this, 'facematch', { value: new Facematch(contexto), enumerable: false });
+    Object.defineProperty(this, 'livenessPassiva', { value: new LivenessPassiva(contexto), enumerable: false });
+    Object.defineProperty(this, 'liveness', { value: new Liveness(contexto), enumerable: false });
   }
 }
