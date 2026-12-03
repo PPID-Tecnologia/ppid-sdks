@@ -1,5 +1,0 @@
-Warning: KiotaBuilder OpenAPI warning: #/ - The schema /v1/documentos/{id} is a polymorphic type but does not define a discriminator. This will result in serialization errors.
-Warning: KiotaBuilder OpenAPI warning: #/ - The schema /v1/documentos/{id}/imagens is a polymorphic type but does not define a discriminator. This will result in serialization errors.
-Warning: KiotaBuilder OpenAPI warning: #/paths/~1v1~1documentos~1{id}~1imagens/post - The operation describes multiple response schemas that are divergent. Only the schema of the lowest success status code will be used.
-Warning: KiotaBuilder OpenAPI warning: #/paths/~1v1~1documentoscopia~1{id}~1imagens/post - The operation describes multiple response schemas that are divergent. Only the schema of the lowest success status code will be used.
-Warning: KiotaBuilder OpenAPI warning: #/paths/~1v1~1liveness-passiva~1{id}~1imagem/post - The operation describes multiple response schemas that are divergent. Only the schema of the lowest success status code will be used.
