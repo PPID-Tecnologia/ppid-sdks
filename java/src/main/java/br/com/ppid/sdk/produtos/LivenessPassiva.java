@@ -21,11 +21,14 @@ public final class LivenessPassiva {
 
     private final PpidApi api;
     private final NucleoInterno interno;
+    /** Ids criados por este cliente, para esperar a operação chegar ao KYC logo depois da criação. */
+    private final Propagacao.Recentes recentes;
 
     /** Uso interno: as fachadas são obtidas por {@code cliente.livenessPassiva()}. */
     public LivenessPassiva(PpidApi api, NucleoInterno interno) {
         this.api = api;
         this.interno = interno;
+        this.recentes = new Propagacao.Recentes(interno.relogio());
     }
 
     /** Modo de processamento no servidor. */
@@ -100,7 +103,10 @@ public final class LivenessPassiva {
                 return this;
             }
 
-            /** Prazo da espera pelo resultado. Padrão 60 s. */
+            /**
+             * Prazo da espera pelo resultado. Padrão 60 s. Também limita a espera pela operação chegar ao KYC no envio
+             * da imagem (sem ele, 15 s).
+             */
             public Builder prazo(Duration prazo) {
                 this.prazo = prazo;
                 return this;
@@ -122,14 +128,24 @@ public final class LivenessPassiva {
         LivenessPassivaOperationDto operacao = exigir(api.v1().livenessPassiva().post(new OpenLivenessPassivaDto(),
                 cfg -> Comum.cabecalhosCriacao(cfg, params.chaveIdempotencia, params.cenarioSandbox)), "a abertura da liveness passiva");
         String id = exigirId(operacao.getId(), "a abertura da liveness passiva");
+        recentes.registrar(id);
+        // O uploadToken vive só aqui, nesta variável local.
         String uploadToken = exigirId(operacao.getUploadToken(), "a abertura da liveness passiva");
-        // Esta rota está na lista de repetição segura: o núcleo repete sozinho se a resposta se perder.
-        api.v1().livenessPassiva().byId(id).imagem().post(envio, cfg -> cfg.headers.add("Authorization", "Bearer " + uploadToken));
+        // Esta rota está na lista de repetição segura: o núcleo repete sozinho se a resposta se perder. 409
+        // OPERATION_NOT_READY (a operação ainda não chegou ao KYC) é repetido aqui, até o prazo.
+        long limiteEnvio = interno.relogio().agora()
+                + (params.prazo != null ? params.prazo.toMillis() : Propagacao.JANELA_MS);
+        Propagacao.repetir(() -> {
+            api.v1().livenessPassiva().byId(id).imagem().post(envio, cfg -> cfg.headers.add("Authorization", "Bearer " + uploadToken));
+            return null;
+        }, Propagacao::naoPronta, limiteEnvio, interno.relogio());
         return aguardar(id, params.prazo != null ? OpcoesAguardar.comPrazo(params.prazo) : OpcoesAguardar.padrao());
     }
 
+    /** Lê a operação. Logo depois da criação por este cliente, espera até 15 s ela chegar ao KYC (404 é repetido). */
     public LivenessPassivaResultadoDto obter(String id) {
-        return exigir(api.v1().livenessPassiva().byId(id).get(), "a leitura da liveness passiva");
+        return exigir(Propagacao.ler(() -> api.v1().livenessPassiva().byId(id).get(), recentes, id, interno.relogio()),
+                "a leitura da liveness passiva");
     }
 
     /** Espera {@code estado: concluida}. Prazo padrão 60 s. */
@@ -141,7 +157,7 @@ public final class LivenessPassiva {
         return Aguardar.aguardar(
                 o -> api.v1().livenessPassiva().byId(id).get(cfg -> cfg.options.addAll(o)),
                 resultado -> resultado.getEstado() == LivenessPassivaResultadoDtoEstado.Concluida,
-                opcoes.prazoOu(PRAZO_PADRAO), id, interno.relogio(), "a liveness passiva");
+                opcoes.prazoOu(PRAZO_PADRAO), id, interno.relogio(), "a liveness passiva", () -> recentes.limite(id));
     }
 
     @Override

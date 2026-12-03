@@ -502,6 +502,176 @@ class ProdutosTest {
         assertEquals(40_000L, relogio.esperas.stream().mapToLong(Long::longValue).sum());
     }
 
+    // ---- propagação ao KYC (operação admitida no Core, ainda não no KYC) ----
+
+    private static final String NAO_PRONTA = "\"code\":\"OPERATION_NOT_READY\",\"retryable\":true";
+    private static final String NAO_ENCONTRADA = "\"code\":\"RESOURCE_NOT_FOUND\",\"retryable\":false";
+    private static final String OPERACAO_PASSIVA = "{\"id\":\"lvp_x\",\"uploadToken\":\"upl-passiva\",\"expiraEm\":\"" + AGORA + "\"}";
+    private static final String SESSAO_ABERTA = "{\"id\":\"lvs_x\",\"captureUrl\":\"https://c/\",\"captureToken\":\"t\",\"expiraEm\":\"" + AGORA + "\"}";
+
+    private static long soma(RelogioFalso relogio) {
+        return relogio.esperas.stream().mapToLong(Long::longValue).sum();
+    }
+
+    @Test
+    void propagacao_envio_do_FaceMatch_com_409_NOT_READY_duas_vezes_e_repetido_e_conclui() {
+        RelogioFalso relogio = new RelogioFalso();
+        Cenario c = montar((ch, n) -> {
+            if (ch.metodo().equals("POST") && ch.caminho().equals("/v1/facematch")) {
+                return json(201, OPERACAO_FACEMATCH);
+            }
+            if (ch.metodo().equals("POST")) {
+                return n < 2 ? problema(409, NAO_PRONTA) : json(202, "{}");
+            }
+            return json(200, facematch("concluida"));
+        }, b -> b.relogio(relogio));
+        assertEquals(FacematchResultDtoEstado.Concluida, c.cliente.facematch().verificar(verificacao().build()).getEstado());
+        List<Chamada> envios = c.srv.doCaminho("POST", "/v1/facematch/fcm_x/imagens");
+        assertEquals(3, envios.size());
+        // Mesmo corpo e mesmo uploadToken em todas as tentativas.
+        assertEquals(1, envios.stream().map(Chamada::corpo).distinct().count());
+        assertTrue(envios.stream().allMatch(e -> "Bearer upl-segredo-facematch".equals(e.cabecalho("Authorization"))));
+        assertEquals(List.of(250L, 500L), relogio.esperas);
+    }
+
+    @Test
+    void propagacao_envio_da_liveness_passiva_com_409_NOT_READY_duas_vezes_e_repetido_e_conclui() {
+        RelogioFalso relogio = new RelogioFalso();
+        Cenario c = montar((ch, n) -> {
+            if (ch.metodo().equals("POST") && ch.caminho().equals("/v1/liveness-passiva")) {
+                return json(201, OPERACAO_PASSIVA);
+            }
+            if (ch.metodo().equals("POST")) {
+                return n < 2 ? problema(409, NAO_PRONTA) : json(202, passiva("processando", null));
+            }
+            return json(200, passiva("concluida", "aprovada"));
+        }, b -> b.relogio(relogio));
+        c.cliente.livenessPassiva().verificar(LivenessPassiva.VerificarParams.builder().imagem(IMAGEM).build());
+        assertEquals(3, c.srv.doCaminho("POST", "/v1/liveness-passiva/lvp_x/imagem").size());
+        assertEquals(List.of(250L, 500L), relogio.esperas);
+    }
+
+    @Test
+    void propagacao_NOT_READY_ate_o_prazo_desiste_no_prazo_com_o_409() {
+        RelogioFalso relogio = new RelogioFalso();
+        Cenario c = montar((ch, n) -> ch.metodo().equals("POST") && ch.caminho().equals("/v1/facematch")
+                ? json(201, OPERACAO_FACEMATCH) : problema(409, NAO_PRONTA), b -> b.relogio(relogio));
+        PpidError erro = assertThrows(PpidError.class,
+                () -> c.cliente.facematch().verificar(verificacao().prazo(Duration.ofMillis(3000)).build()));
+        assertEquals(409, erro.status());
+        assertEquals("OPERATION_NOT_READY", erro.code());
+        // 250 + 500 + 1000 + 1250 (o que sobra do prazo); a última tentativa é no prazo.
+        assertEquals(List.of(250L, 500L, 1000L, 1250L), relogio.esperas);
+        assertEquals(5, c.srv.doCaminho("POST", "/v1/facematch/fcm_x/imagens").size());
+    }
+
+    @Test
+    void propagacao_NOT_READY_sem_prazo_informado_desiste_em_15_s() {
+        RelogioFalso relogio = new RelogioFalso();
+        Cenario c = montar((ch, n) -> ch.metodo().equals("POST") && ch.caminho().equals("/v1/liveness-passiva")
+                ? json(201, OPERACAO_PASSIVA) : problema(409, NAO_PRONTA), b -> b.relogio(relogio));
+        PpidError erro = assertThrows(PpidError.class,
+                () -> c.cliente.livenessPassiva().verificar(LivenessPassiva.VerificarParams.builder().imagem(IMAGEM).build()));
+        assertEquals("OPERATION_NOT_READY", erro.code());
+        assertEquals(15_000L, soma(relogio));
+        assertEquals(2000L, relogio.esperas.stream().mapToLong(Long::longValue).max().orElse(0));
+    }
+
+    @Test
+    void propagacao_interrupcao_da_thread_cancela_a_espera_pela_propagacao() {
+        RelogioFalso base = new RelogioFalso();
+        // Relógio que é "interrompido" na segunda espera, como se a thread fosse interrompida durante o sono.
+        br.com.ppid.sdk.nucleo.Relogio relogio = new br.com.ppid.sdk.nucleo.Relogio() {
+            @Override
+            public long agora() {
+                return base.agora();
+            }
+
+            @Override
+            public void dormir(long ms) throws InterruptedException {
+                if (base.esperas.size() == 1) {
+                    throw new InterruptedException();
+                }
+                base.dormir(ms);
+            }
+        };
+        Cenario c = montar((ch, n) -> ch.metodo().equals("POST") && ch.caminho().equals("/v1/facematch")
+                ? json(201, OPERACAO_FACEMATCH) : problema(409, NAO_PRONTA), b -> b.relogio(relogio));
+        try {
+            assertThrows(CancellationException.class, () -> c.cliente.facematch().verificar(verificacao().build()));
+            assertTrue(Thread.currentThread().isInterrupted(), "a flag de interrupção foi restaurada");
+        } finally {
+            Thread.interrupted();
+        }
+        assertEquals(2, c.srv.doCaminho("POST", "/v1/facematch/fcm_x/imagens").size());
+    }
+
+    @Test
+    void propagacao_409_com_outro_code_nao_e_repetido() {
+        RelogioFalso relogio = new RelogioFalso();
+        Cenario c = montar((ch, n) -> ch.metodo().equals("POST") && ch.caminho().equals("/v1/facematch")
+                ? json(201, OPERACAO_FACEMATCH) : problema(409, "\"code\":\"OPERATION_NOT_OPEN\""), b -> b.relogio(relogio));
+        PpidError erro = assertThrows(PpidError.class, () -> c.cliente.facematch().verificar(verificacao().build()));
+        assertEquals("OPERATION_NOT_OPEN", erro.code());
+        assertEquals(1, c.srv.doCaminho("POST", "/v1/facematch/fcm_x/imagens").size());
+        assertTrue(relogio.esperas.isEmpty());
+    }
+
+    @Test
+    void propagacao_obter_logo_depois_de_abrir_a_sessao_repete_o_404_e_le_a_sessao() {
+        RelogioFalso relogio = new RelogioFalso();
+        Cenario c = montar((ch, n) -> ch.metodo().equals("POST") ? json(201, SESSAO_ABERTA)
+                : n < 1 ? problema(404, NAO_ENCONTRADA) : json(200, sessao("criada")), b -> b.relogio(relogio));
+        Liveness.SessaoLiveness aberta = c.cliente.liveness().abrirSessao();
+        assertEquals(LivenessResultDtoEstado.Criada, c.cliente.liveness().obter(aberta.id()).getEstado());
+        assertEquals(2, c.srv.doCaminho("GET", "/v1/liveness/sessoes/lvs_x").size());
+        assertEquals(List.of(250L), relogio.esperas);
+    }
+
+    @Test
+    void propagacao_aguardar_logo_depois_de_criar_repete_o_404() {
+        RelogioFalso relogio = new RelogioFalso();
+        Cenario c = montar((ch, n) -> {
+            if (ch.metodo().equals("POST") && ch.caminho().equals("/v1/facematch")) {
+                return json(201, OPERACAO_FACEMATCH);
+            }
+            if (ch.metodo().equals("POST")) {
+                return json(202, "{}");
+            }
+            return n < 2 ? problema(404, NAO_ENCONTRADA) : json(200, facematch("concluida"));
+        }, b -> b.relogio(relogio));
+        assertEquals(FacematchResultDtoEstado.Concluida, c.cliente.facematch().verificar(verificacao().build()).getEstado());
+        assertEquals(3, c.srv.doCaminho("GET", "/v1/facematch/fcm_x").size());
+        assertEquals(List.of(250L, 500L), relogio.esperas);
+    }
+
+    @Test
+    void propagacao_obter_de_id_desconhecido_da_404_na_hora_sem_repetir() {
+        RelogioFalso relogio = new RelogioFalso();
+        Cenario c = montar((ch, n) -> problema(404, NAO_ENCONTRADA), b -> b.relogio(relogio));
+        assertEquals(404, assertThrows(PpidError.class, () -> c.cliente.liveness().obter("lvs_outro")).status());
+        assertEquals(404, assertThrows(PpidError.class, () -> c.cliente.facematch().obter("fcm_outro")).status());
+        assertEquals(404, assertThrows(PpidError.class, () -> c.cliente.livenessPassiva().obter("lvp_outro")).status());
+        assertEquals(404, assertThrows(PpidError.class, () -> c.cliente.facematch().aguardar("fcm_outro")).status());
+        assertEquals(4, c.srv.chamadas().stream().filter(ch -> ch.metodo().equals("GET")).count());
+        assertTrue(relogio.esperas.isEmpty());
+    }
+
+    @Test
+    void propagacao_404_que_passa_da_janela_de_15_s_sobe() {
+        RelogioFalso relogio = new RelogioFalso();
+        Cenario c = montar((ch, n) -> ch.metodo().equals("POST") ? json(201, SESSAO_ABERTA) : problema(404, NAO_ENCONTRADA),
+                b -> b.relogio(relogio));
+        c.cliente.liveness().abrirSessao();
+        assertEquals(404, assertThrows(PpidError.class, () -> c.cliente.liveness().obter("lvs_x")).status());
+        assertEquals(15_000L, soma(relogio));
+        // Janela vencida: a próxima leitura do mesmo id não espera mais.
+        int quantas = c.srv.doCaminho("GET", "/v1/liveness/sessoes/lvs_x").size();
+        assertEquals(404, assertThrows(PpidError.class, () -> c.cliente.liveness().aguardar("lvs_x")).status());
+        assertEquals(quantas + 1, c.srv.doCaminho("GET", "/v1/liveness/sessoes/lvs_x").size());
+        assertEquals(15_000L, soma(relogio));
+    }
+
     // ---- PDF ----
 
     private static byte[] pdf() {

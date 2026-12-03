@@ -1,6 +1,9 @@
 import type { LivenessResultDto, OpenLivenessDto } from '../gerado/models/index.js';
+import { SinalOption } from '../nucleo/middlewares.js';
 import { aguardar, lerComRetryAfter } from './aguardar.js';
 import { baixarPdf, cabecalhosCriacao, type Contexto, exigir, exigirId } from './contexto.js';
+import type { OpcoesObter } from './aguardar.js';
+import { lerDurantePropagacao, OperacoesRecentes } from './propagacao.js';
 
 export interface AbrirSessaoParams {
   /** Para onde a página de captura volta (precisa estar na lista de URLs de retorno do Cliente). */
@@ -35,10 +38,13 @@ export const PRAZO_LIVENESS_SEM_EXPIRACAO_MS = 600_000;
 /** Liveness ativa: o SDK abre a sessão e lê o resultado; a captura em si (token de captura) fica fora. */
 export class Liveness {
   readonly #c: Contexto;
+  /** id da sessão aberta por este cliente → `expiraEm` em ms; entradas vencidas saem a cada abertura. */
   readonly #expiracoes = new Map<string, number>();
+  readonly #recentes: OperacoesRecentes;
 
   constructor(contexto: Contexto) {
     this.#c = contexto;
+    this.#recentes = new OperacoesRecentes(contexto.interno.relogio);
   }
 
   /** Abre a sessão e devolve só `id`, `captureUrl` e `expiraEm` (o token de captura nunca sai do SDK). */
@@ -54,12 +60,18 @@ export class Liveness {
     const id = exigirId(sessao.id, 'a abertura da sessão de liveness');
     const captureUrl = exigirId(sessao.captureUrl, 'a abertura da sessão de liveness');
     const expiraEm = exigir(sessao.expiraEm, 'a abertura da sessão de liveness');
+    const agora = this.#c.interno.relogio.agora();
+    for (const [chave, ate] of this.#expiracoes) if (ate + FOLGA_LIVENESS_MS < agora) this.#expiracoes.delete(chave);
     this.#expiracoes.set(id, expiraEm.getTime());
+    this.#recentes.registrar(id);
     return { id, captureUrl, expiraEm };
   }
 
-  async obter(id: string): Promise<LivenessResultDto> {
-    return exigir(await this.#c.api.v1.liveness.sessoes.byId(id).get(), 'a leitura da sessão de liveness');
+  /** Lê a sessão. Logo depois da abertura por este cliente, espera até 15 s ela chegar ao KYC (404 é repetido). */
+  async obter(id: string, opcoes: OpcoesObter = {}): Promise<LivenessResultDto> {
+    const { cancelamento } = opcoes;
+    const ler = () => this.#c.api.v1.liveness.sessoes.byId(id).get(cancelamento ? { options: [new SinalOption(cancelamento)] } : undefined);
+    return exigir(await lerDurantePropagacao(ler, this.#recentes, id, this.#c.interno.relogio, cancelamento), 'a leitura da sessão de liveness');
   }
 
   /** Espera um estado final (inclusive `expirada`, que volta na hora em que o servidor a marca). */
@@ -70,7 +82,7 @@ export class Liveness {
     return aguardar<LivenessResultDto>(
       (sinal) => lerComRetryAfter((config) => this.#c.api.v1.liveness.sessoes.byId(id).get(config), relogio, 'a sessão de liveness', sinal),
       (resultado) => resultado.estado !== null && resultado.estado !== undefined && ESTADOS_FINAIS.has(resultado.estado),
-      { prazoMs, cancelamento: opcoes.cancelamento, operacaoId: id, relogio },
+      { prazoMs, cancelamento: opcoes.cancelamento, operacaoId: id, relogio, propagacao: () => this.#recentes.limite(id) },
     );
   }
 

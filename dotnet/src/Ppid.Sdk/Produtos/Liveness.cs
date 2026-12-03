@@ -70,10 +70,14 @@ public sealed class Liveness
     // id da sessão aberta por este cliente → expiraEm em ms; entradas vencidas saem a cada abertura.
     private readonly ConcurrentDictionary<string, long> _expiracoes = new();
 
+    // Ids abertos por este cliente, para esperar a sessão chegar ao KYC logo depois da abertura.
+    private readonly Propagacao.Recentes _recentes;
+
     internal Liveness(PpidApi api, NucleoInterno interno)
     {
         _api = api;
         _interno = interno;
+        _recentes = new Propagacao.Recentes(interno.Relogio);
     }
 
     /// <summary>Abre a sessão e devolve só <c>Id</c>, <c>CaptureUrl</c> e <c>ExpiraEm</c> (o token de captura nunca sai do SDK).</summary>
@@ -109,12 +113,17 @@ public sealed class Liveness
             }
         }
         _expiracoes[id] = expiraEm.ToUnixTimeMilliseconds();
+        _recentes.Registrar(id);
         return new SessaoLiveness(id, captureUrl, expiraEm);
     }
 
-    /// <summary>Lê a sessão (<c>GET /v1/liveness/sessoes/{id}</c>).</summary>
+    /// <summary>
+    /// Lê a sessão (<c>GET /v1/liveness/sessoes/{id}</c>). Logo depois da abertura por este cliente, espera até 15 s a
+    /// sessão chegar ao KYC (404 é repetido).
+    /// </summary>
     public async Task<LivenessResultDto> ObterAsync(string id, CancellationToken ct = default) =>
-        Exigir(await _api.V1.Liveness.Sessoes[id].GetAsync(cancellationToken: ct).ConfigureAwait(false), "a leitura da sessão de liveness");
+        Exigir(await Propagacao.Ler(() => _api.V1.Liveness.Sessoes[id].GetAsync(cancellationToken: ct), _recentes, id,
+            _interno.Relogio, ct).ConfigureAwait(false), "a leitura da sessão de liveness");
 
     /// <summary>
     /// Espera um estado final (inclusive <c>expirada</c>, que volta na hora em que o servidor a marca). Prazo padrão:
@@ -136,7 +145,7 @@ public sealed class Liveness
             r => r.Estado is LivenessResultDto_estado.Aprovada or LivenessResultDto_estado.Reprovada
                 or LivenessResultDto_estado.Inconclusiva or LivenessResultDto_estado.Expirada
                 or LivenessResultDto_estado.Cancelada or LivenessResultDto_estado.Falha_tecnica,
-            opcoes?.Prazo ?? padrao, id, _interno.Relogio, "a sessão de liveness", ct);
+            opcoes?.Prazo ?? padrao, id, _interno.Relogio, "a sessão de liveness", ct, () => _recentes.Limite(id));
     }
 
     /// <summary>Relatório em PDF, em stream (o prazo por tentativa vale só até os cabeçalhos). Quem chama descarta o stream.</summary>

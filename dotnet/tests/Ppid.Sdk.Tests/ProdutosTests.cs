@@ -694,6 +694,178 @@ public sealed class ProdutosTests : IAsyncLifetime
         Assert.Equal(4_000, c.Relogio.Esperas.Sum());
     }
 
+    // ---- propagação ao KYC (operação admitida no Core, ainda não no KYC) ----
+
+    private const string NaoPronta = "\"code\":\"OPERATION_NOT_READY\",\"retryable\":true";
+    private const string NaoEncontrada = "\"code\":\"RESOURCE_NOT_FOUND\",\"retryable\":false";
+
+    [Fact]
+    public async Task Propagacao_envio_do_facematch_com_409_not_ready_duas_vezes_e_repetido_e_conclui()
+    {
+        var c = Montar((q, n) => (q.Metodo, q.Caminho) switch
+        {
+            ("POST", "/v1/facematch") => Json(201, Aberto()),
+            ("POST", "/v1/facematch/fm_1/imagens") => n < 2 ? Problema(409, NaoPronta) : Json(202, "{}"),
+            _ => Json(200, Estado("fm_1", "concluida")),
+        });
+
+        var r = await c.Cliente.Facematch.VerificarAsync(new VerificarFacematchParametros { Documento = ImagemA, Selfie = ImagemB });
+
+        Assert.Equal(FacematchResultDto_estado.Concluida, r.Estado);
+        var envios = c.Do("POST", "/v1/facematch/fm_1/imagens");
+        Assert.Equal(3, envios.Count);
+        // Mesmo corpo e mesmo uploadToken em todas as tentativas.
+        Assert.Single(envios.Select(e => e.Corpo).Distinct());
+        Assert.All(envios, e => Assert.Equal("Bearer " + TokenDeEnvio, e.Cabecalho("Authorization")));
+        Assert.Equal(new long[] { 250, 500 }, c.Relogio.Esperas.ToArray());
+    }
+
+    [Fact]
+    public async Task Propagacao_envio_da_liveness_passiva_com_409_not_ready_duas_vezes_e_repetido_e_conclui()
+    {
+        var c = Montar((q, n) => (q.Metodo, q.Caminho) switch
+        {
+            ("POST", "/v1/liveness-passiva") => Json(201, Aberto("lvp_1")),
+            ("POST", "/v1/liveness-passiva/lvp_1/imagem") => n < 2 ? Problema(409, NaoPronta) : Json(202, "{}"),
+            _ => Json(200, Estado("lvp_1", "concluida")),
+        });
+
+        await c.Cliente.LivenessPassiva.VerificarAsync(new VerificarLivenessPassivaParametros { Imagem = ImagemA });
+
+        Assert.Equal(3, c.Do("POST", "/v1/liveness-passiva/lvp_1/imagem").Count);
+        Assert.Equal(new long[] { 250, 500 }, c.Relogio.Esperas.ToArray());
+    }
+
+    [Fact]
+    public async Task Propagacao_not_ready_ate_o_prazo_desiste_no_prazo_com_o_409()
+    {
+        var c = Montar((q, n) => q is { Metodo: "POST", Caminho: "/v1/facematch" } ? Json(201, Aberto()) : Problema(409, NaoPronta));
+
+        var erro = await Assert.ThrowsAsync<PpidError>(() => c.Cliente.Facematch.VerificarAsync(new VerificarFacematchParametros
+        {
+            Documento = ImagemA,
+            Selfie = ImagemB,
+            Prazo = TimeSpan.FromMilliseconds(3000),
+        }));
+
+        Assert.Equal(409, erro.Status);
+        Assert.Equal("OPERATION_NOT_READY", erro.Code);
+        // 250 + 500 + 1000 + 1250 (o que sobra do prazo); a última tentativa é no prazo.
+        Assert.Equal(new long[] { 250, 500, 1000, 1250 }, c.Relogio.Esperas.ToArray());
+        Assert.Equal(5, c.Do("POST", "/v1/facematch/fm_1/imagens").Count);
+    }
+
+    [Fact]
+    public async Task Propagacao_not_ready_sem_prazo_informado_desiste_em_15_segundos()
+    {
+        var c = Montar((q, n) => q is { Metodo: "POST", Caminho: "/v1/liveness-passiva" } ? Json(201, Aberto("lvp_1")) : Problema(409, NaoPronta));
+
+        var erro = await Assert.ThrowsAsync<PpidError>(() =>
+            c.Cliente.LivenessPassiva.VerificarAsync(new VerificarLivenessPassivaParametros { Imagem = ImagemA }));
+
+        Assert.Equal("OPERATION_NOT_READY", erro.Code);
+        Assert.Equal(15_000, c.Relogio.Esperas.Sum());
+        Assert.Equal(2000, c.Relogio.Esperas.Max());
+    }
+
+    [Fact]
+    public async Task Propagacao_cancelamento_interrompe_a_espera_pela_propagacao()
+    {
+        using var cts = new CancellationTokenSource();
+        var c = Montar((q, n) =>
+        {
+            if (q is { Metodo: "POST", Caminho: "/v1/facematch" })
+            {
+                return Json(201, Aberto());
+            }
+            if (n == 1)
+            {
+                cts.Cancel();
+            }
+            return Problema(409, NaoPronta);
+        });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            c.Cliente.Facematch.VerificarAsync(new VerificarFacematchParametros { Documento = ImagemA, Selfie = ImagemB }, cts.Token));
+
+        Assert.InRange(c.Do("POST", "/v1/facematch/fm_1/imagens").Count, 1, 2);
+    }
+
+    [Fact]
+    public async Task Propagacao_409_com_outro_code_nao_e_repetido()
+    {
+        var c = Montar((q, n) => q is { Metodo: "POST", Caminho: "/v1/facematch" }
+            ? Json(201, Aberto()) : Problema(409, "\"code\":\"OPERATION_NOT_OPEN\""));
+
+        var erro = await Assert.ThrowsAsync<PpidError>(() =>
+            c.Cliente.Facematch.VerificarAsync(new VerificarFacematchParametros { Documento = ImagemA, Selfie = ImagemB }));
+
+        Assert.Equal("OPERATION_NOT_OPEN", erro.Code);
+        Assert.Single(c.Do("POST", "/v1/facematch/fm_1/imagens"));
+        Assert.Empty(c.Relogio.Esperas);
+    }
+
+    [Fact]
+    public async Task Propagacao_obter_logo_depois_de_abrir_a_sessao_repete_o_404_e_le_a_sessao()
+    {
+        var c = Montar((q, n) => q.Metodo == "POST" ? Json(201, Sessao())
+            : n < 1 ? Problema(404, NaoEncontrada) : Json(200, "{\"id\":\"lvs_1\",\"estado\":\"criada\"}"));
+
+        var s = await c.Cliente.Liveness.AbrirSessaoAsync();
+        var r = await c.Cliente.Liveness.ObterAsync(s.Id);
+
+        Assert.Equal(LivenessResultDto_estado.Criada, r.Estado);
+        Assert.Equal(2, c.Do("GET", "/v1/liveness/sessoes/lvs_1").Count);
+        Assert.Equal(new long[] { 250 }, c.Relogio.Esperas.ToArray());
+    }
+
+    [Fact]
+    public async Task Propagacao_aguardar_logo_depois_de_criar_repete_o_404()
+    {
+        var c = Montar((q, n) => (q.Metodo, q.Caminho) switch
+        {
+            ("POST", "/v1/facematch") => Json(201, Aberto()),
+            ("POST", "/v1/facematch/fm_1/imagens") => Json(202, "{}"),
+            _ => n < 2 ? Problema(404, NaoEncontrada) : Json(200, Estado("fm_1", "concluida")),
+        });
+
+        var r = await c.Cliente.Facematch.VerificarAsync(new VerificarFacematchParametros { Documento = ImagemA, Selfie = ImagemB });
+
+        Assert.Equal(FacematchResultDto_estado.Concluida, r.Estado);
+        Assert.Equal(3, c.Do("GET", "/v1/facematch/fm_1").Count);
+        Assert.Equal(new long[] { 250, 500 }, c.Relogio.Esperas.ToArray());
+    }
+
+    [Fact]
+    public async Task Propagacao_obter_de_id_desconhecido_da_404_na_hora_sem_repetir()
+    {
+        var c = Montar((q, n) => Problema(404, NaoEncontrada));
+
+        Assert.Equal(404, (await Assert.ThrowsAsync<PpidError>(() => c.Cliente.Liveness.ObterAsync("lvs_outro"))).Status);
+        Assert.Equal(404, (await Assert.ThrowsAsync<PpidError>(() => c.Cliente.Facematch.ObterAsync("fm_outro"))).Status);
+        Assert.Equal(404, (await Assert.ThrowsAsync<PpidError>(() => c.Cliente.LivenessPassiva.ObterAsync("lvp_outro"))).Status);
+        Assert.Equal(404, (await Assert.ThrowsAsync<PpidError>(() => c.Cliente.Facematch.AguardarAsync("fm_outro"))).Status);
+
+        Assert.Equal(4, c.Srv.Chamadas.Count(q => q.Metodo == "GET"));
+        Assert.Empty(c.Relogio.Esperas);
+    }
+
+    [Fact]
+    public async Task Propagacao_404_que_passa_da_janela_de_15_segundos_sobe()
+    {
+        var c = Montar((q, n) => q.Metodo == "POST" ? Json(201, Sessao()) : Problema(404, NaoEncontrada));
+
+        await c.Cliente.Liveness.AbrirSessaoAsync();
+        Assert.Equal(404, (await Assert.ThrowsAsync<PpidError>(() => c.Cliente.Liveness.ObterAsync("lvs_1"))).Status);
+        Assert.Equal(15_000, c.Relogio.Esperas.Sum());
+
+        // Janela vencida: a próxima leitura do mesmo id não espera mais.
+        var quantas = c.Do("GET", "/v1/liveness/sessoes/lvs_1").Count;
+        Assert.Equal(404, (await Assert.ThrowsAsync<PpidError>(() => c.Cliente.Liveness.AguardarAsync("lvs_1"))).Status);
+        Assert.Equal(quantas + 1, c.Do("GET", "/v1/liveness/sessoes/lvs_1").Count);
+        Assert.Equal(15_000, c.Relogio.Esperas.Sum());
+    }
+
     // ---- C17: PDF ----
 
     private static readonly byte[] Pdf = Enumerable.Range(0, 3000).Select(i => (byte)(i * 7 % 256)).Prepend((byte)0x25).ToArray();

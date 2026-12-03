@@ -18,6 +18,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * Laço de espera comum aos quatro {@code aguardar}. Lê, confere se terminou e, se não, espera o {@code Retry-After}
@@ -55,8 +56,19 @@ final class Aguardar {
 
     static <T> T aguardar(Chamada<T> chamada, Predicate<T> pronto, Duration prazo, String operacaoId, Relogio relogio,
                           String operacao) {
+        return aguardar(chamada, pronto, prazo, operacaoId, relogio, operacao, () -> null);
+    }
+
+    /**
+     * Como o outro, e {@code propagacao} dá o fim da janela de propagação do id (criado por este cliente), ou
+     * {@code null}. Enquanto houver, um 404 na leitura é "a operação ainda não chegou ao KYC" e a leitura é repetida
+     * com o backoff curto de {@link Propagacao}.
+     */
+    static <T> T aguardar(Chamada<T> chamada, Predicate<T> pronto, Duration prazo, String operacaoId, Relogio relogio,
+                          String operacao, Supplier<Long> propagacao) {
         long prazoMs = prazo.toMillis();
         long limite = relogio.agora() + prazoMs;
+        int repeticoesPropagacao = 0;
         for (;;) {
             if (Thread.currentThread().isInterrupted()) {
                 throw cancelado();
@@ -65,7 +77,28 @@ final class Aguardar {
             // ser abortada antes de responder.
             long restanteLeitura = limite - relogio.agora();
             long janela = restanteLeitura > 0 ? restanteLeitura : FOLGA_LEITURA_FINAL_MS;
-            Leitura<T> leitura = lerComJanela(chamada, relogio, operacao, janela, operacaoId, prazoMs);
+            Leitura<T> leitura;
+            try {
+                leitura = lerComJanela(chamada, relogio, operacao, janela, operacaoId, prazoMs);
+            } catch (PpidError erro) {
+                Long fimPropagacao = Propagacao.naoEncontrado(erro) ? propagacao.get() : null;
+                if (fimPropagacao == null) {
+                    throw erro;
+                }
+                long restantePrazo = limite - relogio.agora();
+                if (restantePrazo <= 0) {
+                    throw new PpidTempoEsgotado(operacaoId, prazoMs);
+                }
+                long espera = Math.min(Propagacao.espera(repeticoesPropagacao++),
+                        Math.min(fimPropagacao - relogio.agora(), restantePrazo));
+                try {
+                    relogio.dormir(espera);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw cancelado();
+                }
+                continue;
+            }
             if (pronto.test(leitura.valor())) {
                 return leitura.valor();
             }
