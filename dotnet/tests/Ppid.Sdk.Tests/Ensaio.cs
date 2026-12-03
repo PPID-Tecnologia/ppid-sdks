@@ -33,6 +33,7 @@ internal sealed class Ensaio : IAsyncDisposable
     {
         public int Status { get; init; } = 200;
         public string Corpo { get; init; } = "";
+        public byte[]? Bytes { get; init; }
         public string ContentType { get; init; } = "application/json";
         public Dictionary<string, string> Cabecalhos { get; } = new();
         public Acao Acao { get; init; } = Acao.Responder;
@@ -108,6 +109,11 @@ internal sealed class Ensaio : IAsyncDisposable
             {
                 await ctx.Response.Body.FlushAsync();
                 await Task.Delay(r.AtrasoCorpoMs, ctx.RequestAborted);
+            }
+            if (r.Bytes is not null)
+            {
+                await ctx.Response.Body.WriteAsync(r.Bytes);
+                return;
             }
             await ctx.Response.WriteAsync(r.Corpo);
         });

@@ -4,6 +4,7 @@ using Microsoft.Kiota.Http.HttpClientLibrary;
 using Microsoft.Kiota.Http.HttpClientLibrary.Middleware;
 using Ppid.Sdk.Gerado;
 using Ppid.Sdk.Nucleo;
+using Ppid.Sdk.Produtos;
 
 namespace Ppid.Sdk;
 
@@ -52,6 +53,22 @@ public sealed class PpidClient : IDisposable
     /// <summary>Cliente Kiota gerado, já com token, idempotência e retentativa.</summary>
     [JsonIgnore]
     public PpidApi Api { get; }
+
+    /// <summary>Dossiês: criar, esperar, ler o resultado e cancelar.</summary>
+    [JsonIgnore]
+    public Dossies Dossies { get; }
+
+    /// <summary>FaceMatch: documento contra selfie.</summary>
+    [JsonIgnore]
+    public Facematch Facematch { get; }
+
+    /// <summary>Liveness passiva: uma foto, um veredito.</summary>
+    [JsonIgnore]
+    public LivenessPassiva LivenessPassiva { get; }
+
+    /// <summary>Liveness ativa: abre a sessão e lê o resultado.</summary>
+    [JsonIgnore]
+    public Liveness Liveness { get; }
 
     /// <summary>Uso interno das fachadas de produto; não faz parte da API estável.</summary>
     [JsonIgnore]
@@ -113,6 +130,10 @@ public sealed class PpidClient : IDisposable
         Ambiente = chave.Ambiente;
         Api = new PpidApi(adaptador);
         Interno = new NucleoInterno(urlBase, timeout, maxRetentativas, relogio, logger, provedor, http);
+        Dossies = new Dossies(Api, Interno);
+        Facematch = new Facematch(Api, Interno);
+        LivenessPassiva = new LivenessPassiva(Api, Interno);
+        Liveness = new Liveness(Api, Interno);
     }
 
     /// <summary>Libera o <see cref="HttpClient"/> e o provedor de token.</summary>
