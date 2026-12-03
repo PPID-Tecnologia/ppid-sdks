@@ -85,8 +85,10 @@ internal static class Propagacao
             {
                 return await fn().ConfigureAwait(false);
             }
-            catch (PpidError erro) when (repetir(erro) && !ct.IsCancellationRequested)
+            catch (PpidError erro) when (repetir(erro))
             {
+                // Cancelado com o 409/404 já na mão: vale o cancelamento, como no TS e no Java.
+                ct.ThrowIfCancellationRequested();
                 var restante = limite - relogio.Agora();
                 if (restante <= 0)
                 {
