@@ -142,6 +142,7 @@ Toda falha da API ou de transporte vira `PpidError`:
 ## Retentativas, cancelamento e prazo
 
 - Repetem sozinhos (até 3 vezes, com `Retry-After` ou backoff): falha de rede, timeout, 429, 502, 503 e 504. Um `POST` só é repetido com `Idempotency-Key` (o SDK a gera nas criações) ou nas rotas seguras.
+- FaceMatch e liveness são admitidos na hora, mas chegam ao serviço de biometria alguns centésimos de segundo depois. O `VerificarAsync` repete o envio da imagem enquanto a API responder 409 `OPERATION_NOT_READY` (250 ms a 2 s entre tentativas, até o `Prazo` ou, sem ele, 15 s), e `ObterAsync`/`AguardarAsync` de uma operação criada por este cliente repetem o 404 nos 15 s seguintes à criação. Id que este cliente não criou dá 404 na hora.
 - Todo `AguardarAsync` aceita `OpcoesAguardar { Prazo = … }`.
 - **Cancelar é o `CancellationToken`** do `…Async`: cancelar durante uma espera ou uma chamada em voo lança `OperationCanceledException`; a operação continua no servidor.
 
@@ -173,10 +174,10 @@ docker run --rm -v "$PWD:/w" -v ppid-sdks-nuget:/root/.nuget/packages -w /w/dotn
 ```
 export PPID_SDK_TEST_KEY=sbx_key_...          # chave do tenant dedicado de testes
 export PPID_SDK_TEST_PRODUTO=prd_...          # produto de dossiê habilitado
-export PPID_SDK_TEST_ENTRADAS='{"cpf":"..."}' # JSON das entradas do produto
+export PPID_SDK_TEST_ENTRADAS='{"cnpj":"12345678000190"}' # JSON das entradas do produto
 dotnet test tests/Ppid.Sdk.E2E
 ```
 
-Com a imagem Docker, repasse as variáveis com `-e PPID_SDK_TEST_KEY -e PPID_SDK_TEST_PRODUTO -e PPID_SDK_TEST_ENTRADAS` e troque o comando final por `dotnet test tests/Ppid.Sdk.E2E`. O e2e **falha** (não é ignorado) se faltar qualquer uma das três variáveis, e recusa chaves `live_key_` sem ecoá-las.
+Com a imagem Docker, repasse as variáveis com `-e PPID_SDK_TEST_KEY -e PPID_SDK_TEST_PRODUTO -e PPID_SDK_TEST_ENTRADAS` e troque o comando final por `dotnet test tests/Ppid.Sdk.E2E`. O e2e **falha** (não é ignorado) se faltar qualquer uma das três variáveis, e recusa chaves `live_key_` sem ecoá-las. `PPID_SDK_TEST_ENTRADAS` é um objeto JSON com os nomes das entradas do produto e os valores no formato que o produto declara, ex.: `{"cnpj":"12345678000190"}` (CNPJ/CPF só com dígitos).
 
 Licença Apache-2.0.

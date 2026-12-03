@@ -121,6 +121,7 @@ Toda falha da API ou de transporte vira `PpidError`:
 ## Retentativas, cancelamento e prazo
 
 - Repetem sozinhos (até 3 vezes, com `Retry-After` ou backoff): falha de rede, timeout, 429, 502, 503 e 504. Um `POST` só é repetido com `Idempotency-Key` (o SDK a gera nas criações) ou nas rotas seguras.
+- FaceMatch e liveness são admitidos na hora, mas chegam ao serviço de biometria alguns centésimos de segundo depois. O `verificar` repete o envio da imagem enquanto a API responder 409 `OPERATION_NOT_READY` (250 ms a 2 s entre tentativas, até o `prazoMs` ou, sem ele, 15 s), e `obter`/`aguardar` de uma operação criada por este cliente repetem o 404 nos 15 s seguintes à criação. Id que este cliente não criou dá 404 na hora.
 - Todo `aguardar` aceita `{ prazoMs, cancelamento }`; `cancelamento` é um `AbortSignal`:
 
 ```ts
@@ -131,6 +132,6 @@ await ppid.dossies.aguardar(id, { prazoMs: 30_000, cancelamento: ctrl.signal });
 
 ## Testes
 
-`pnpm test` roda os testes unitários. `pnpm test:e2e` roda contra a sandbox real e **falha** se faltar `PPID_SDK_TEST_KEY` (chave `sbx_key_`), `PPID_SDK_TEST_PRODUTO` ou `PPID_SDK_TEST_ENTRADAS` (JSON).
+`pnpm test` roda os testes unitários. `pnpm test:e2e` roda contra a sandbox real e **falha** se faltar `PPID_SDK_TEST_KEY` (chave `sbx_key_`), `PPID_SDK_TEST_PRODUTO` ou `PPID_SDK_TEST_ENTRADAS` (JSON). `PPID_SDK_TEST_ENTRADAS` é um objeto JSON com os nomes das entradas do produto e os valores no formato que o produto declara, ex.: `{"cnpj":"12345678000190"}` (CNPJ/CPF só com dígitos).
 
 Licença Apache-2.0.
