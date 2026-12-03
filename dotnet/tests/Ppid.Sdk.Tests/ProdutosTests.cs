@@ -788,7 +788,7 @@ public sealed class ProdutosTests : IAsyncLifetime
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             c.Cliente.Facematch.VerificarAsync(new VerificarFacematchParametros { Documento = ImagemA, Selfie = ImagemB }, cts.Token));
 
-        Assert.InRange(c.Do("POST", "/v1/facematch/fm_1/imagens").Count, 1, 2);
+        Assert.Equal(2, c.Do("POST", "/v1/facematch/fm_1/imagens").Count);
     }
 
     [Fact]
@@ -834,6 +834,164 @@ public sealed class ProdutosTests : IAsyncLifetime
         Assert.Equal(FacematchResultDto_estado.Concluida, r.Estado);
         Assert.Equal(3, c.Do("GET", "/v1/facematch/fm_1").Count);
         Assert.Equal(new long[] { 250, 500 }, c.Relogio.Esperas.ToArray());
+    }
+
+    [Fact]
+    public async Task Propagacao_prazo_maior_que_15_s_a_espera_no_envio_ainda_para_em_15_s()
+    {
+        var c = Montar((q, n) => q is { Metodo: "POST", Caminho: "/v1/facematch" } ? Json(201, Aberto()) : Problema(409, NaoPronta));
+
+        var erro = await Assert.ThrowsAsync<PpidError>(() => c.Cliente.Facematch.VerificarAsync(new VerificarFacematchParametros
+        {
+            Documento = ImagemA,
+            Selfie = ImagemB,
+            Prazo = TimeSpan.FromSeconds(120),
+        }));
+
+        Assert.Equal("OPERATION_NOT_READY", erro.Code);
+        Assert.Equal(15_000, c.Relogio.Esperas.Sum());
+    }
+
+    [Fact]
+    public async Task Propagacao_C14_com_not_ready_409_depois_resposta_perdida_depois_reenvio_unico_aceito()
+    {
+        var c = Montar((q, n) => (q.Metodo, q.Caminho) switch
+        {
+            ("POST", "/v1/facematch") => Json(201, Aberto()),
+            ("POST", "/v1/facematch/fm_1/imagens") => n == 0 ? Problema(409, NaoPronta) : n == 1 ? Desconectar() : Json(202, "{}"),
+            _ => Json(200, Estado("fm_1", "concluida")),
+        });
+
+        var r = await c.Cliente.Facematch.VerificarAsync(new VerificarFacematchParametros { Documento = ImagemA, Selfie = ImagemB });
+
+        Assert.Equal(FacematchResultDto_estado.Concluida, r.Estado);
+        Assert.Equal(3, c.Do("POST", "/v1/facematch/fm_1/imagens").Count);
+        Assert.Equal(new long[] { 250 }, c.Relogio.Esperas.ToArray());
+    }
+
+    [Fact]
+    public async Task Propagacao_404_com_outro_code_num_id_recem_criado_nao_e_tolerado()
+    {
+        var c = Montar((q, n) => q.Metodo == "POST" ? Json(201, Sessao()) : Problema(404, "\"code\":\"NOT_FOUND\""));
+
+        await c.Cliente.Liveness.AbrirSessaoAsync();
+        var erro = await Assert.ThrowsAsync<PpidError>(() => c.Cliente.Liveness.ObterAsync("lvs_1"));
+
+        Assert.Equal("NOT_FOUND", erro.Code);
+        Assert.Single(c.Do("GET", "/v1/liveness/sessoes/lvs_1"));
+        Assert.Empty(c.Relogio.Esperas);
+    }
+
+    [Fact]
+    public async Task Propagacao_cancelamento_durante_a_espera_do_404_no_obter()
+    {
+        using var cts = new CancellationTokenSource();
+        var c = Montar((q, n) =>
+        {
+            if (q.Metodo == "POST")
+            {
+                return Json(201, Sessao());
+            }
+            cts.Cancel();
+            return Problema(404, NaoEncontrada);
+        });
+
+        await c.Cliente.Liveness.AbrirSessaoAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => c.Cliente.Liveness.ObterAsync("lvs_1", cts.Token));
+
+        Assert.Single(c.Do("GET", "/v1/liveness/sessoes/lvs_1"));
+        Assert.Empty(c.Relogio.Esperas);
+    }
+
+    [Fact]
+    public async Task Propagacao_cancelamento_durante_a_espera_do_404_no_aguardar()
+    {
+        using var cts = new CancellationTokenSource();
+        var c = Montar((q, n) =>
+        {
+            if (q.Metodo == "POST")
+            {
+                return Json(201, Sessao());
+            }
+            cts.Cancel();
+            return Problema(404, NaoEncontrada);
+        });
+
+        await c.Cliente.Liveness.AbrirSessaoAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => c.Cliente.Liveness.AguardarAsync("lvs_1", ct: cts.Token));
+
+        Assert.Single(c.Do("GET", "/v1/liveness/sessoes/lvs_1"));
+        Assert.Empty(c.Relogio.Esperas);
+    }
+
+    [Fact]
+    public async Task Propagacao_aguardar_com_prazo_menor_que_a_janela_da_tempo_esgotado()
+    {
+        var c = Montar((q, n) => q.Metodo == "POST" ? Json(201, Sessao()) : Problema(404, NaoEncontrada));
+
+        await c.Cliente.Liveness.AbrirSessaoAsync();
+        var erro = await Assert.ThrowsAsync<PpidTempoEsgotado>(() =>
+            c.Cliente.Liveness.AguardarAsync("lvs_1", new OpcoesAguardar { Prazo = TimeSpan.FromMilliseconds(1000) }));
+
+        Assert.Equal("lvs_1", erro.OperacaoId);
+        Assert.Equal(new long[] { 250, 500, 250 }, c.Relogio.Esperas.ToArray());
+        Assert.Equal(4, c.Do("GET", "/v1/liveness/sessoes/lvs_1").Count);
+    }
+
+    [Fact]
+    public async Task Propagacao_aberturas_e_leituras_em_paralelo_toleram_o_404_de_cada_id()
+    {
+        var c = Montar((q, n) => q.Metodo == "POST"
+            ? Json(201, Sessao($"lvs_p{n}"))
+            : n < 1 ? Problema(404, NaoEncontrada) : Json(200, "{\"estado\":\"criada\"}"));
+
+        var ids = await Task.WhenAll(Enumerable.Range(0, 16).Select(_ => Task.Run(async () =>
+        {
+            var s = await c.Cliente.Liveness.AbrirSessaoAsync();
+            Assert.Equal(LivenessResultDto_estado.Criada, (await c.Cliente.Liveness.ObterAsync(s.Id)).Estado);
+            return s.Id;
+        })));
+
+        Assert.Equal(16, ids.Distinct().Count());
+        Assert.All(ids, id => Assert.Equal(2, c.Do("GET", "/v1/liveness/sessoes/" + id).Count));
+    }
+
+    [Fact]
+    public void Propagacao_registro_de_ids_e_podado_fora_da_janela()
+    {
+        var relogio = new RelogioFalso();
+        var recentes = new Propagacao.Recentes(relogio);
+        for (var i = 0; i < 100; i++)
+        {
+            recentes.Registrar($"op_{i}");
+        }
+        Assert.Equal(100, recentes.Tamanho);
+        relogio.Avancar(14_999);
+        recentes.Registrar("op_novo");
+        Assert.Equal(101, recentes.Tamanho);
+        relogio.Avancar(1);
+        recentes.Registrar("op_mais_novo");
+        Assert.Equal(2, recentes.Tamanho);
+        Assert.Null(recentes.Limite("op_0"));
+        Assert.Equal(relogio.Agora() - 1 + Propagacao.JanelaMs, recentes.Limite("op_novo"));
+    }
+
+    [Fact]
+    public void Propagacao_registro_de_ids_em_paralelo_nao_perde_ids_nem_cresce_sem_limite()
+    {
+        var relogio = new RelogioFalso();
+        var recentes = new Propagacao.Recentes(relogio);
+
+        Parallel.For(0, 4_000, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i =>
+        {
+            recentes.Registrar($"op_{i}");
+            Assert.NotNull(recentes.Limite($"op_{i}"));
+        });
+
+        Assert.Equal(4_000, recentes.Tamanho);
+        relogio.Avancar(Propagacao.JanelaMs);
+        recentes.Registrar("op_ultimo");
+        Assert.Equal(1, recentes.Tamanho);
     }
 
     [Fact]

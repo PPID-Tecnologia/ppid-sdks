@@ -1,8 +1,7 @@
 import type { LivenessResultDto, OpenLivenessDto } from '../gerado/models/index.js';
 import { SinalOption } from '../nucleo/middlewares.js';
-import { aguardar, lerComRetryAfter } from './aguardar.js';
+import { aguardar, lerComRetryAfter, type OpcoesObter } from './aguardar.js';
 import { baixarPdf, cabecalhosCriacao, type Contexto, exigir, exigirId } from './contexto.js';
-import type { OpcoesObter } from './aguardar.js';
 import { lerDurantePropagacao, OperacoesRecentes } from './propagacao.js';
 
 export interface AbrirSessaoParams {

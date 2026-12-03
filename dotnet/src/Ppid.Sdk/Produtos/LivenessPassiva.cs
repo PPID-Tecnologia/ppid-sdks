@@ -78,9 +78,8 @@ public sealed class LivenessPassiva
         // O uploadToken vive só aqui, nesta variável local.
         var uploadToken = ExigirId(operacao.UploadToken, "a abertura da liveness passiva");
         // Esta rota está na lista de repetição segura: o núcleo repete sozinho se a resposta se perder. 409
-        // OPERATION_NOT_READY (a operação ainda não chegou ao KYC) é repetido aqui, até o prazo.
-        var limiteEnvio = _interno.Relogio.Agora()
-            + (long)(parametros.Prazo ?? TimeSpan.FromMilliseconds(Propagacao.JanelaMs)).TotalMilliseconds;
+        // OPERATION_NOT_READY (a operação ainda não chegou ao KYC) é repetido aqui, até o prazo (no máximo 15 s).
+        var limiteEnvio = Propagacao.LimiteEnvio(_interno.Relogio.Agora(), parametros.Prazo);
         await Propagacao.Repetir(
             () => _api.V1.LivenessPassiva[id].Imagem.PostAsync(envio,
                 cfg => cfg.Headers.Add("Authorization", "Bearer " + uploadToken), ct),

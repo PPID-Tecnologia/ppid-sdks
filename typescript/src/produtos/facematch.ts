@@ -4,7 +4,7 @@ import { SinalOption } from '../nucleo/middlewares.js';
 import { aguardar, lerComRetryAfter, type OpcoesAguardarOperacao, type OpcoesObter } from './aguardar.js';
 import { baixarPdf, cabecalhosCriacao, type Contexto, exigir, exigirId } from './contexto.js';
 import { type Imagem, imagemParaBuffer } from './imagem.js';
-import { JANELA_PROPAGACAO_MS, lerDurantePropagacao, naoPronta, OperacoesRecentes, repetirDurantePropagacao } from './propagacao.js';
+import { lerDurantePropagacao, limiteEnvio, naoPronta, OperacoesRecentes, repetirDurantePropagacao } from './propagacao.js';
 
 export interface VerificarFacematchParams {
   /** Foto do documento: bytes ou base64. */
@@ -17,8 +17,8 @@ export interface VerificarFacematchParams {
   /** Só sandbox (`X-Sandbox-Scenario`), ex.: `match`. */
   cenarioSandbox?: string;
   /**
-   * Prazo da espera pelo resultado, em ms. Padrão 60000 (60 s). Também limita a espera pela operação chegar ao KYC
-   * no envio das imagens (sem ele, 15 s).
+   * Prazo da espera pelo resultado, em ms. Padrão 60000 (60 s). A espera pela operação chegar ao KYC no envio das
+   * imagens dura o menor entre este prazo e 15 s.
    */
   prazoMs?: number;
   cancelamento?: AbortSignal;
@@ -62,9 +62,10 @@ export class Facematch {
     const opcoesEnvio = cancelamento ? [new SinalOption(cancelamento)] : undefined;
     const enviarUmaVez = () =>
       api.v1.facematch.byId(id).imagens.post(imagens, { headers: { Authorization: `Bearer ${uploadToken}` }, options: opcoesEnvio });
-    // 409 OPERATION_NOT_READY: a operação ainda não chegou ao KYC e o envio não foi aceito; repete até o prazo.
-    const limiteEnvio = interno.relogio.agora() + (params.prazoMs ?? JANELA_PROPAGACAO_MS);
-    const enviar = () => repetirDurantePropagacao(enviarUmaVez, naoPronta, limiteEnvio, interno.relogio, cancelamento);
+    // 409 OPERATION_NOT_READY: a operação ainda não chegou ao KYC e o envio não foi aceito; repete até o prazo (no
+    // máximo 15 s).
+    const limite = limiteEnvio(interno.relogio.agora(), params.prazoMs);
+    const enviar = () => repetirDurantePropagacao(enviarUmaVez, naoPronta, limite, interno.relogio, cancelamento);
     try {
       await enviar();
     } catch (erro) {

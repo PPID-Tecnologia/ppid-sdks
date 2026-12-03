@@ -1,10 +1,9 @@
 import type { LivenessPassivaEnvioDto, LivenessPassivaResultadoDto } from '../gerado/models/index.js';
 import { SinalOption } from '../nucleo/middlewares.js';
-import { aguardar, lerComRetryAfter, type OpcoesAguardarOperacao } from './aguardar.js';
+import { aguardar, lerComRetryAfter, type OpcoesAguardarOperacao, type OpcoesObter } from './aguardar.js';
 import { cabecalhosCriacao, type Contexto, exigir, exigirId } from './contexto.js';
 import { type Imagem, imagemParaBuffer } from './imagem.js';
-import type { OpcoesObter } from './aguardar.js';
-import { JANELA_PROPAGACAO_MS, lerDurantePropagacao, naoPronta, OperacoesRecentes, repetirDurantePropagacao } from './propagacao.js';
+import { lerDurantePropagacao, limiteEnvio, naoPronta, OperacoesRecentes, repetirDurantePropagacao } from './propagacao.js';
 
 export interface VerificarLivenessPassivaParams {
   /** Foto do rosto: bytes ou base64. */
@@ -15,8 +14,8 @@ export interface VerificarLivenessPassivaParams {
   /** Só sandbox (`X-Sandbox-Scenario`), ex.: `aprovada`. */
   cenarioSandbox?: string;
   /**
-   * Prazo da espera pelo resultado, em ms. Padrão 60000 (60 s). Também limita a espera pela operação chegar ao KYC
-   * no envio da imagem (sem ele, 15 s).
+   * Prazo da espera pelo resultado, em ms. Padrão 60000 (60 s). A espera pela operação chegar ao KYC no envio da
+   * imagem dura o menor entre este prazo e 15 s.
    */
   prazoMs?: number;
   cancelamento?: AbortSignal;
@@ -51,11 +50,11 @@ export class LivenessPassiva {
     const { cancelamento } = params;
     const opcoesEnvio = cancelamento ? [new SinalOption(cancelamento)] : undefined;
     // Esta rota está na lista de repetição segura: o núcleo repete sozinho se a resposta se perder. 409
-    // OPERATION_NOT_READY (a operação ainda não chegou ao KYC) é repetido aqui, até o prazo.
+    // OPERATION_NOT_READY (a operação ainda não chegou ao KYC) é repetido aqui, até o prazo (no máximo 15 s).
     await repetirDurantePropagacao(
       () => api.v1.livenessPassiva.byId(id).imagem.post(envio, { headers: { Authorization: `Bearer ${uploadToken}` }, options: opcoesEnvio }),
       naoPronta,
-      interno.relogio.agora() + (params.prazoMs ?? JANELA_PROPAGACAO_MS),
+      limiteEnvio(interno.relogio.agora(), params.prazoMs),
       interno.relogio,
       cancelamento,
     );

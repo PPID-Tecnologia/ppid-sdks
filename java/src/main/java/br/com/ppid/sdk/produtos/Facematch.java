@@ -108,8 +108,8 @@ public final class Facematch {
             }
 
             /**
-             * Prazo da espera pelo resultado. Padrão 60 s. Também limita a espera pela operação chegar ao KYC no envio
-             * das imagens (sem ele, 15 s).
+             * Prazo da espera pelo resultado. Padrão 60 s. A espera pela operação chegar ao KYC no envio das imagens
+             * dura o menor entre este prazo e 15 s.
              */
             public Builder prazo(Duration prazo) {
                 this.prazo = prazo;
@@ -144,9 +144,8 @@ public final class Facematch {
         recentes.registrar(id);
         // O uploadToken vive só aqui, nesta variável local.
         String uploadToken = exigirId(operacao.getUploadToken(), "a abertura do FaceMatch");
-        // 409 OPERATION_NOT_READY: a operação ainda não chegou ao KYC e o envio não foi aceito; repete até o prazo.
-        long limiteEnvio = interno.relogio().agora()
-                + (params.prazo != null ? params.prazo.toMillis() : Propagacao.JANELA_MS);
+        // 409 OPERATION_NOT_READY: a operação ainda não chegou ao KYC e o envio não foi aceito; repete até o prazo (no máximo 15 s).
+        long limiteEnvio = Propagacao.limiteEnvio(interno.relogio().agora(), params.prazo);
 
         try {
             enviar(id, imagens, uploadToken, limiteEnvio);

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { PpidClient, PpidError, PpidTempoEsgotado, type OpcoesPpidClient, type PpidLogger } from '../src/index.js';
+import { OperacoesRecentes } from '../src/produtos/propagacao.js';
 import {
   CAMINHO_TOKEN,
   derrubar,
@@ -472,6 +473,95 @@ describe('propagação ao KYC (operação admitida no Core, ainda não no KYC)',
     expect(relogio.esperas).toEqual([250, 500]);
   });
 
+  it('prazo maior que 15 s: a espera pela chegada no envio ainda para em 15 s', async () => {
+    const relogio = new RelogioFalso();
+    const { cliente } = await montar((c, res) => {
+      if (c.metodo === 'POST' && c.caminho === '/v1/facematch') return responder(res, 201, OPERACAO_FACEMATCH);
+      return problema(res, 409, NAO_PRONTA);
+    }, { relogio });
+    const erro = await cliente.facematch.verificar({ documento: IMAGEM, selfie: IMAGEM, prazoMs: 120_000 }).catch((e: unknown) => e);
+    expect((erro as PpidError).code).toBe('OPERATION_NOT_READY');
+    expect(relogio.esperas.reduce((a, b) => a + b, 0)).toBe(15_000);
+  });
+
+  it('C14 com NOT_READY: 409, depois resposta perdida, depois o reenvio único é aceito', async () => {
+    const relogio = new RelogioFalso();
+    const { srv, cliente } = await montar((c, res, n) => {
+      if (c.metodo === 'POST' && c.caminho === '/v1/facematch') return responder(res, 201, OPERACAO_FACEMATCH);
+      if (c.metodo === 'POST') return n === 0 ? problema(res, 409, NAO_PRONTA) : n === 1 ? derrubar(res) : responder(res, 202, {});
+      return responder(res, 200, facematch('concluida'));
+    }, { relogio });
+    expect((await cliente.facematch.verificar({ documento: IMAGEM, selfie: IMAGEM })).estado).toBe('concluida');
+    expect(srv.doCaminho('POST', '/v1/facematch/fcm_x/imagens')).toHaveLength(3);
+    expect(relogio.esperas).toEqual([250]);
+  });
+
+  it('404 com outro code num id recém-criado não é tolerado', async () => {
+    const relogio = new RelogioFalso();
+    const { srv, cliente } = await montar((c, res) => {
+      if (c.metodo === 'POST') return responder(res, 201, { id: 'lvs_x', captureUrl: 'https://c/', captureToken: 't', expiraEm: AGORA });
+      return problema(res, 404, { code: 'NOT_FOUND' });
+    }, { relogio });
+    await cliente.liveness.abrirSessao();
+    const erro = await cliente.liveness.obter('lvs_x').catch((e: unknown) => e);
+    expect((erro as PpidError).code).toBe('NOT_FOUND');
+    expect(srv.doCaminho('GET', '/v1/liveness/sessoes/lvs_x')).toHaveLength(1);
+    expect(relogio.esperas).toEqual([]);
+  });
+
+  it('cancelamento durante a espera do 404 no obter', async () => {
+    const controle = new AbortController();
+    const { srv, cliente } = await montar((c, res) => {
+      if (c.metodo === 'POST') return responder(res, 201, { id: 'lvs_x', captureUrl: 'https://c/', captureToken: 't', expiraEm: AGORA });
+      controle.abort(new Error('cancelado'));
+      return problema(res, 404, NAO_ENCONTRADA);
+    }, { relogio: new RelogioFalso() });
+    await cliente.liveness.abrirSessao();
+    const erro = await cliente.liveness.obter('lvs_x', { cancelamento: controle.signal }).catch((e: unknown) => e);
+    expect((erro as Error).message).toBe('cancelado');
+    expect(srv.doCaminho('GET', '/v1/liveness/sessoes/lvs_x')).toHaveLength(1);
+  });
+
+  it('cancelamento durante a espera do 404 no aguardar', async () => {
+    const controle = new AbortController();
+    const { srv, cliente } = await montar((c, res) => {
+      if (c.metodo === 'POST') return responder(res, 201, { id: 'lvs_x', captureUrl: 'https://c/', captureToken: 't', expiraEm: AGORA });
+      controle.abort(new Error('cancelado'));
+      return problema(res, 404, NAO_ENCONTRADA);
+    }, { relogio: new RelogioFalso() });
+    await cliente.liveness.abrirSessao();
+    const erro = await cliente.liveness.aguardar('lvs_x', { cancelamento: controle.signal }).catch((e: unknown) => e);
+    expect((erro as Error).message).toBe('cancelado');
+    expect(srv.doCaminho('GET', '/v1/liveness/sessoes/lvs_x')).toHaveLength(1);
+  });
+
+  it('aguardar com prazo menor que a janela: 404 até o prazo dá PpidTempoEsgotado', async () => {
+    const relogio = new RelogioFalso();
+    const { srv, cliente } = await montar((c, res) => {
+      if (c.metodo === 'POST') return responder(res, 201, { id: 'lvs_x', captureUrl: 'https://c/', captureToken: 't', expiraEm: AGORA });
+      return problema(res, 404, NAO_ENCONTRADA);
+    }, { relogio });
+    await cliente.liveness.abrirSessao();
+    const erro = await cliente.liveness.aguardar('lvs_x', { prazoMs: 1000 }).catch((e: unknown) => e);
+    expect(erro).toBeInstanceOf(PpidTempoEsgotado);
+    expect(relogio.esperas).toEqual([250, 500, 250]);
+    expect(srv.doCaminho('GET', '/v1/liveness/sessoes/lvs_x')).toHaveLength(4);
+  });
+
+  it('o registro de ids criados é podado: entradas fora da janela saem no próximo registro', () => {
+    const relogio = new RelogioFalso();
+    const recentes = new OperacoesRecentes(relogio);
+    for (let i = 0; i < 100; i += 1) recentes.registrar(`op_${i}`);
+    expect(recentes.tamanho).toBe(100);
+    relogio.avancar(14_999);
+    recentes.registrar('op_novo');
+    expect(recentes.tamanho).toBe(101);
+    relogio.avancar(1);
+    recentes.registrar('op_mais_novo');
+    expect(recentes.tamanho).toBe(2);
+    expect(recentes.limite('op_0')).toBeUndefined();
+    expect(recentes.limite('op_novo')).toBe(relogio.agora() - 1 + 15_000);
+  });
   it('obter de id desconhecido dá 404 na hora, sem repetir', async () => {
     const relogio = new RelogioFalso();
     const { srv, cliente } = await montar((_c, res) => problema(res, 404, NAO_ENCONTRADA), { relogio });

@@ -24,7 +24,15 @@ internal static class Propagacao
     /// <summary>409 <c>OPERATION_NOT_READY</c>: o KYC ainda não conhece a operação; o envio não foi aceito e pode ser repetido.</summary>
     public static bool NaoPronta(PpidError erro) => erro is { Status: 409, Code: "OPERATION_NOT_READY" };
 
-    public static bool NaoEncontrado(PpidError erro) => erro.Status == 404;
+    /// <summary>404 <c>RESOURCE_NOT_FOUND</c> (do serviço): a operação ainda não chegou ao KYC. Outro 404 (rota, gateway) não conta.</summary>
+    public static bool NaoEncontrado(PpidError erro) => erro is { Status: 404, Code: "RESOURCE_NOT_FOUND" };
+
+    /// <summary>
+    /// Fim da espera pela chegada da operação no envio da imagem: o menor entre o prazo informado e a janela de 15 s,
+    /// contado de <paramref name="agora"/>. Uma operação que nunca chega aparece em até 15 s.
+    /// </summary>
+    public static long LimiteEnvio(long agora, TimeSpan? prazo) =>
+        agora + Math.Min(prazo is { } p ? (long)p.TotalMilliseconds : JanelaMs, JanelaMs);
 
     /// <summary>
     /// Ids criados por este cliente e o instante da criação (relógio injetado). Entradas fora da janela saem a cada
@@ -49,6 +57,9 @@ internal static class Propagacao
             }
             _criadas[id] = agora;
         }
+
+        /// <summary>Quantos ids estão no registro (testes).</summary>
+        public int Tamanho => _criadas.Count;
 
         /// <summary>Fim da janela de propagação do id, ou nulo se o id não foi criado aqui (ou a janela já passou).</summary>
         public long? Limite(string id)

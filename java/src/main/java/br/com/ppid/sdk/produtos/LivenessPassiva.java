@@ -104,8 +104,8 @@ public final class LivenessPassiva {
             }
 
             /**
-             * Prazo da espera pelo resultado. Padrão 60 s. Também limita a espera pela operação chegar ao KYC no envio
-             * da imagem (sem ele, 15 s).
+             * Prazo da espera pelo resultado. Padrão 60 s. A espera pela operação chegar ao KYC no envio da imagem dura
+             * o menor entre este prazo e 15 s.
              */
             public Builder prazo(Duration prazo) {
                 this.prazo = prazo;
@@ -132,9 +132,8 @@ public final class LivenessPassiva {
         // O uploadToken vive só aqui, nesta variável local.
         String uploadToken = exigirId(operacao.getUploadToken(), "a abertura da liveness passiva");
         // Esta rota está na lista de repetição segura: o núcleo repete sozinho se a resposta se perder. 409
-        // OPERATION_NOT_READY (a operação ainda não chegou ao KYC) é repetido aqui, até o prazo.
-        long limiteEnvio = interno.relogio().agora()
-                + (params.prazo != null ? params.prazo.toMillis() : Propagacao.JANELA_MS);
+        // OPERATION_NOT_READY (a operação ainda não chegou ao KYC) é repetido aqui, até o prazo (no máximo 15 s).
+        long limiteEnvio = Propagacao.limiteEnvio(interno.relogio().agora(), params.prazo);
         Propagacao.repetir(() -> {
             api.v1().livenessPassiva().byId(id).imagem().post(envio, cfg -> cfg.headers.add("Authorization", "Bearer " + uploadToken));
             return null;

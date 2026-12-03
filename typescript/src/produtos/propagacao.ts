@@ -23,8 +23,17 @@ export function naoPronta(erro: unknown): boolean {
   return erro instanceof PpidError && erro.status === 409 && erro.code === 'OPERATION_NOT_READY';
 }
 
+/** 404 `RESOURCE_NOT_FOUND` (do serviço): a operação ainda não chegou ao KYC. Outro 404 (rota, gateway) não conta. */
 export function naoEncontrado(erro: unknown): boolean {
-  return erro instanceof PpidError && erro.status === 404;
+  return erro instanceof PpidError && erro.status === 404 && erro.code === 'RESOURCE_NOT_FOUND';
+}
+
+/**
+ * Fim da espera pela chegada da operação no envio da imagem: o menor entre o prazo informado e a janela de 15 s,
+ * contado de `agora`. Uma operação que nunca chega aparece em até 15 s, e o `verificar` não passa de ~2x o prazo.
+ */
+export function limiteEnvio(agora: number, prazoMs: number | undefined): number {
+  return agora + Math.min(prazoMs ?? JANELA_PROPAGACAO_MS, JANELA_PROPAGACAO_MS);
 }
 
 /**
@@ -40,6 +49,11 @@ export class OperacoesRecentes {
     const agora = this.relogio.agora();
     for (const [chave, em] of this.#criadas) if (agora - em >= JANELA_PROPAGACAO_MS) this.#criadas.delete(chave);
     this.#criadas.set(id, agora);
+  }
+
+  /** Quantos ids estão no registro (testes). */
+  get tamanho(): number {
+    return this.#criadas.size;
   }
 
   /** Fim da janela de propagação do id, ou `undefined` se o id não foi criado aqui (ou a janela já passou). */

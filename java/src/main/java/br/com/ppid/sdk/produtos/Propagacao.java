@@ -33,8 +33,18 @@ final class Propagacao {
         return erro.status() == 409 && "OPERATION_NOT_READY".equals(erro.code());
     }
 
+    /** 404 {@code RESOURCE_NOT_FOUND} (do serviço): a operação ainda não chegou ao KYC. Outro 404 (rota, gateway) não conta. */
     static boolean naoEncontrado(PpidError erro) {
-        return erro.status() == 404;
+        return erro.status() == 404 && "RESOURCE_NOT_FOUND".equals(erro.code());
+    }
+
+    /**
+     * Fim da espera pela chegada da operação no envio da imagem: o menor entre o prazo informado e a janela de 15 s,
+     * contado de {@code agora}. Uma operação que nunca chega aparece em até 15 s.
+     */
+    static long limiteEnvio(long agora, java.time.Duration prazo) {
+        long prazoMs = prazo != null ? prazo.toMillis() : JANELA_MS;
+        return agora + Math.min(prazoMs, JANELA_MS);
     }
 
     /**
@@ -53,6 +63,11 @@ final class Propagacao {
             long agora = relogio.agora();
             criadas.values().removeIf(em -> agora - em >= JANELA_MS);
             criadas.put(id, agora);
+        }
+
+        /** Quantos ids estão no registro (testes). */
+        int tamanho() {
+            return criadas.size();
         }
 
         /** Fim da janela de propagação do id, ou {@code null} se o id não foi criado aqui (ou a janela já passou). */
@@ -77,8 +92,9 @@ final class Propagacao {
 
     /**
      * Chama {@code fn} e, enquanto o erro for {@code repetir}, espera o backoff e chama de novo, até {@code limite}
-     * (instante do relógio). A última tentativa acontece no limite; depois disso sobe o último erro. Interrupção da
-     * thread ⇒ {@link CancellationException}, com a flag restaurada.
+     * (instante do relógio). A última tentativa acontece no limite; depois disso sobe o último erro. Um
+     * {@link PpidError} sobe sempre desembrulhado (como no resto das fachadas); outra exceção sobe como veio.
+     * Interrupção da thread (na espera ou durante a chamada) ⇒ {@link CancellationException}, com a flag restaurada.
      */
     static <T> T repetir(Supplier<T> fn, Predicate<PpidError> repetir, long limite, Relogio relogio) {
         for (int n = 0; ; n++) {
@@ -88,9 +104,15 @@ final class Propagacao {
             try {
                 return fn.get();
             } catch (RuntimeException e) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw cancelado();
+                }
                 Throwable causa = PpidError.desembrulhar(e);
-                if (!(causa instanceof PpidError erro) || !repetir.test(erro)) {
+                if (!(causa instanceof PpidError erro)) {
                     throw e;
+                }
+                if (!repetir.test(erro)) {
+                    throw erro;
                 }
                 long restante = limite - relogio.agora();
                 if (restante <= 0) {

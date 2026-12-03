@@ -24,8 +24,8 @@ public sealed class VerificarFacematchParametros
     public string? CenarioSandbox { get; init; }
 
     /// <summary>
-    /// Prazo da espera pelo resultado. Padrão 60 s. Também limita a espera pela operação chegar ao KYC no envio das
-    /// imagens (sem ele, 15 s).
+    /// Prazo da espera pelo resultado. Padrão 60 s. A espera pela operação chegar ao KYC no envio das imagens dura o
+    /// menor entre este prazo e 15 s.
     /// </summary>
     public TimeSpan? Prazo { get; init; }
 
@@ -75,9 +75,8 @@ public sealed class Facematch
         _recentes.Registrar(id);
         // O uploadToken vive só aqui, nesta variável local.
         var uploadToken = ExigirId(operacao.UploadToken, "a abertura do FaceMatch");
-        // 409 OPERATION_NOT_READY: a operação ainda não chegou ao KYC e o envio não foi aceito; repete até o prazo.
-        var limiteEnvio = _interno.Relogio.Agora()
-            + (long)(parametros.Prazo ?? TimeSpan.FromMilliseconds(Propagacao.JanelaMs)).TotalMilliseconds;
+        // 409 OPERATION_NOT_READY: a operação ainda não chegou ao KYC e o envio não foi aceito; repete até o prazo (no máximo 15 s).
+        var limiteEnvio = Propagacao.LimiteEnvio(_interno.Relogio.Agora(), parametros.Prazo);
 
         try
         {
