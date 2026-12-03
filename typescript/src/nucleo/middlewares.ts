@@ -81,13 +81,15 @@ export class TokenHandler extends Base {
   async execute(url: string, init: RequestInit, opcoes?: Opcoes): Promise<Response> {
     const cabecalhos = cabecalhosDe(init);
     if (cabecalhos.has('Authorization')) return this.seguinte(url, init, opcoes);
-    const token = await this.provedor.obter();
+    // O sinal da tentativa (prazo, cancelamento e prazo do aguardar) libera quem chama mesmo com a troca em voo.
+    const sinal = init.signal ?? undefined;
+    const token = await this.provedor.obter(sinal);
     cabecalhos.set('Authorization', `Bearer ${token}`);
     const resposta = await this.seguinte(url, { ...init, headers: cabecalhos }, opcoes);
     if (resposta.status !== 401 || ehStream(init.body)) return resposta;
     await resposta.body?.cancel().catch(() => undefined);
     this.provedor.invalidar(token);
-    const novo = await this.provedor.obter();
+    const novo = await this.provedor.obter(sinal);
     const segundos = new Headers(cabecalhos);
     segundos.set('Authorization', `Bearer ${novo}`);
     return this.seguinte(url, { ...init, headers: segundos }, opcoes);

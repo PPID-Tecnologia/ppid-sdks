@@ -15,7 +15,7 @@ export interface OpcoesProvedorToken {
   logger?: PpidLogger;
   timeoutMs: number;
   maxRetentativas: number;
-  /** Só para teste; o padrão é o `fetch` global. */
+  /** Implementação de `fetch` (a mesma das chamadas à API); o padrão é o `fetch` global. */
   fetch?: typeof fetch;
 }
 
@@ -38,16 +38,22 @@ export class ProvedorToken {
     this.#opcoes = opcoes;
   }
 
-  /** Token válido (renovado quando faltam ≤ 10 s). */
-  obter(): Promise<string> {
+  /**
+   * Token válido (renovado quando faltam ≤ 10 s). Com `sinal`, quem chama é liberado assim que ele abortar
+   * (rejeita com `sinal.reason`), mas a troca em voo segue para os outros chamadores e para o cache.
+   */
+  obter(sinal?: AbortSignal): Promise<string> {
     const { relogio } = this.#opcoes;
     if (this.#cache && relogio.agora() < this.#cache.expiraEm - FOLGA_RENOVACAO_MS) return Promise.resolve(this.#cache.valor);
     if (!this.#emVoo) {
-      this.#emVoo = this.trocar().finally(() => {
+      const troca = this.trocar().finally(() => {
         this.#emVoo = undefined;
       });
+      // A troca é compartilhada: se todos os chamadores desistirem, a falha não vira rejeição sem tratamento.
+      troca.catch(() => undefined);
+      this.#emVoo = troca;
     }
-    return this.#emVoo;
+    return sinal ? esperarOuAbortar(this.#emVoo, sinal) : this.#emVoo;
   }
 
   /**
@@ -105,6 +111,25 @@ export class ProvedorToken {
       throw erro;
     }
   }
+}
+
+/** Espera `promessa`, mas rejeita com `sinal.reason` assim que o sinal abortar (sem cancelar a `promessa`). */
+function esperarOuAbortar<T>(promessa: Promise<T>, sinal: AbortSignal): Promise<T> {
+  if (sinal.aborted) return Promise.reject(sinal.reason);
+  return new Promise<T>((resolver, rejeitar) => {
+    const aoAbortar = () => rejeitar(sinal.reason);
+    sinal.addEventListener('abort', aoAbortar, { once: true });
+    promessa.then(
+      (valor) => {
+        sinal.removeEventListener('abort', aoAbortar);
+        resolver(valor);
+      },
+      (erro: unknown) => {
+        sinal.removeEventListener('abort', aoAbortar);
+        rejeitar(erro);
+      },
+    );
+  });
 }
 
 /** Erro de transporte (rede ou tempo) sem resposta do servidor. */

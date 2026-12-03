@@ -1,6 +1,7 @@
 import { inspect } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
-import { PpidClient, PpidError, type OpcoesPpidClient } from '../src/index.js';
+import { PpidClient, PpidError, PpidTempoEsgotado, type OpcoesPpidClient } from '../src/index.js';
+import { SinalOption } from '../src/nucleo/middlewares.js';
 import { lerRetryAfter } from '../src/nucleo/retry-after.js';
 import {
   CAMINHO_TOKEN,
@@ -324,5 +325,70 @@ describe('núcleo', () => {
     expect(Date.now() - inicio).toBeLessThan(4000);
     expect(erro.code).toBe('TEMPO_ESGOTADO');
     expect(srv.doCaminho('GET', '/v1/dossies')).toHaveLength(4);
+  });
+});
+
+describe('troca de token com cancelamento e prazo', () => {
+  /** Troca que só responde depois de `ms` (relógio de verdade). */
+  const trocaLenta =
+    (ms: number): Manipulador =>
+    async (_c, res, n) => {
+      await new Promise((r) => setTimeout(r, ms));
+      tokenOk(res, n + 1);
+    };
+
+  it('cancelar durante uma troca lenta libera quem chama na hora; os outros recebem o token', async () => {
+    const { srv, cliente, trocas } = await montar(lista, {}, trocaLenta(1500));
+    const controle = new AbortController();
+    const inicio = Date.now();
+    const cancelada = cliente.api.v1.dossies.get({ options: [new SinalOption(controle.signal)] }).catch((e: unknown) => e);
+    const outra = cliente.api.v1.dossies.get();
+    setTimeout(() => controle.abort(new Error('cancelado')), 150);
+    const erro = await cancelada;
+    expect((erro as Error).message).toBe('cancelado');
+    expect(Date.now() - inicio).toBeLessThan(1000);
+    await outra;
+    expect(trocas()).toBe(1);
+    const chamadas = srv.doCaminho('GET', '/v1/dossies');
+    expect(chamadas).toHaveLength(1);
+    expect(chamadas[0]!.cabecalhos.authorization).toBe('Bearer tok-1');
+  });
+
+  it('cancelar durante a espera do 429 slow_down da troca libera quem chama na hora', async () => {
+    const { cliente, trocas } = await montar(
+      lista,
+      {},
+      (_c, res, n) => (n === 0 ? problema(res, 429, { code: 'slow_down' }, { 'Retry-After': '2' }) : tokenOk(res, n)),
+    );
+    const controle = new AbortController();
+    setTimeout(() => controle.abort(new Error('cancelado')), 150);
+    const inicio = Date.now();
+    const erro = await cliente.api.v1.dossies.get({ options: [new SinalOption(controle.signal)] }).catch((e: unknown) => e);
+    expect((erro as Error).message).toBe('cancelado');
+    expect(Date.now() - inicio).toBeLessThan(1000);
+    // A troca compartilhada segue: a próxima chamada aproveita a mesma.
+    await cliente.api.v1.dossies.get();
+    expect(trocas()).toBe(2);
+  });
+
+  it('C13 cancelamento do aguardar alcança a troca de token travada', async () => {
+    const { cliente } = await montar(lista, {}, trocaLenta(1500));
+    const controle = new AbortController();
+    setTimeout(() => controle.abort(new Error('cancelado')), 150);
+    const inicio = Date.now();
+    const erro = await cliente.dossies.aguardar('dos_a', { cancelamento: controle.signal }).catch((e: unknown) => e);
+    expect((erro as Error).message).toBe('cancelado');
+    expect(Date.now() - inicio).toBeLessThan(1000);
+    await cliente.api.v1.dossies.get();
+  });
+
+  it('C13 prazo do aguardar vence com a troca de token travada ⇒ PpidTempoEsgotado na hora', async () => {
+    const { cliente } = await montar(lista, {}, trocaLenta(1500));
+    const inicio = Date.now();
+    const erro = await cliente.dossies.aguardar('dos_a', { prazoMs: 300 }).catch((e: unknown) => e);
+    expect(erro).toBeInstanceOf(PpidTempoEsgotado);
+    expect((erro as PpidTempoEsgotado).operacaoId).toBe('dos_a');
+    expect(Date.now() - inicio).toBeLessThan(1000);
+    await cliente.api.v1.dossies.get();
   });
 });
