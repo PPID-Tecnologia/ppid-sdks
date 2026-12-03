@@ -1,6 +1,7 @@
 name: e2e (sandbox)
 
 # Fala com a sandbox real da PPID. Fica fora do CI de PR: depende de segredos e de rede externa.
+# Os segredos entram só no passo que roda o e2e.
 on:
   workflow_dispatch:
   push:
@@ -12,11 +13,6 @@ permissions:
 concurrency:
   group: e2e
   cancel-in-progress: false
-
-env:
-  PPID_SDK_TEST_KEY: ${{ secrets.PPID_SDK_TEST_KEY }}
-  PPID_SDK_TEST_PRODUTO: ${{ secrets.PPID_SDK_TEST_PRODUTO }}
-  PPID_SDK_TEST_ENTRADAS: ${{ secrets.PPID_SDK_TEST_ENTRADAS }}
 
 jobs:
   typescript:
@@ -37,7 +33,12 @@ jobs:
           cache-dependency-path: typescript/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - run: pnpm test:e2e
+      - name: e2e
+        env:
+          PPID_SDK_TEST_KEY: ${{ secrets.PPID_SDK_TEST_KEY }}
+          PPID_SDK_TEST_PRODUTO: ${{ secrets.PPID_SDK_TEST_PRODUTO }}
+          PPID_SDK_TEST_ENTRADAS: ${{ secrets.PPID_SDK_TEST_ENTRADAS }}
+        run: pnpm test:e2e
 
   java:
     name: e2e Java
@@ -52,7 +53,12 @@ jobs:
           distribution: temurin
           java-version: 17
           cache: maven
-      - run: mvn --batch-mode --no-transfer-progress -Pe2e verify
+      - name: e2e
+        env:
+          PPID_SDK_TEST_KEY: ${{ secrets.PPID_SDK_TEST_KEY }}
+          PPID_SDK_TEST_PRODUTO: ${{ secrets.PPID_SDK_TEST_PRODUTO }}
+          PPID_SDK_TEST_ENTRADAS: ${{ secrets.PPID_SDK_TEST_ENTRADAS }}
+        run: mvn --batch-mode --no-transfer-progress -Pe2e verify
 
   dotnet:
     name: e2e .NET
@@ -65,4 +71,9 @@ jobs:
             8.0.x
             10.0.x
       # Projeto fora de Ppid.Sdk.sln de propósito: rodar explicitamente.
-      - run: dotnet test dotnet/tests/Ppid.Sdk.E2E --configuration Release
+      - name: e2e
+        env:
+          PPID_SDK_TEST_KEY: ${{ secrets.PPID_SDK_TEST_KEY }}
+          PPID_SDK_TEST_PRODUTO: ${{ secrets.PPID_SDK_TEST_PRODUTO }}
+          PPID_SDK_TEST_ENTRADAS: ${{ secrets.PPID_SDK_TEST_ENTRADAS }}
+        run: dotnet test dotnet/tests/Ppid.Sdk.E2E --configuration Release

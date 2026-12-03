@@ -61,7 +61,25 @@ O npm não usa segredo: o publish entra por OIDC (`id-token: write`) e sai com *
 6. O workflow `publicar.yml` confere se a tag bate com os três arquivos (senão aborta), roda os testes e publica npm, NuGet e Maven Central. Acompanhe na aba *Actions*.
 7. Conferir nos registros (npm leva segundos; Maven Central de alguns minutos a algumas horas) e criar a *Release* no GitHub com as notas.
 
-Um registro que falha não desfaz os outros. Corrija a causa e publique o que faltou pelo caminho manual abaixo (não reutilize a tag nem mude o conteúdo já publicado: versão publicada é imutável, então a correção sai como `X.Y.(Z+1)`).
+### Recuperação quando um registro falha
+
+Versão publicada é imutável em npm, NuGet e Maven Central: **nunca mova nem reutilize a tag** e nunca tente republicar o mesmo número com conteúdo diferente.
+
+- Falha transitória (rede, indisponibilidade do registro, credencial): em *Actions*, abra a execução e use **Re-run failed jobs**. Só os jobs que falharam repetem; o NuGet usa `--skip-duplicate`, então repetir é seguro. Os testes das três linguagens rodam antes de qualquer publicação (job `testar`), de modo que o que sobra de falha é externo.
+- Defeito no código descoberto depois de um registro já ter publicado: a correção sai como `X.Y.(Z+1)` com nova tag; o que ficou faltando na versão anterior se publica pelo caminho manual abaixo, a partir da tag antiga.
+
+### Primeiro lançamento (primeira tag, por exemplo `v0.1.0`)
+
+O trusted publisher do npm só pode ser cadastrado depois que o pacote existe, então o job `npm` da primeira tag falha por desenho enquanto NuGet e Maven publicam. Sequência recomendada:
+
+1. Fazer os passos 1 a 3 do lançamento (versão, PR, merge) **sem** criar a tag.
+2. Publicar o npm **manualmente** (seção abaixo) a partir do commit da `main`.
+3. No npmjs.com, cadastrar o trusted publisher do pacote (repositório `PPID-Tecnologia/ppid-sdks`, workflow `publicar.yml`).
+4. Só então criar e enviar a tag. O job `npm` encontrará a versão já publicada e falhará; isso é esperado e não deve ser repetido. Os jobs `nuget` e `maven` publicam normalmente.
+
+Se a tag já foi enviada antes do npm: NuGet e Maven publicaram e `npm` falhou. Publique o npm manualmente a partir do commit da tag (`git checkout v0.1.0`) e cadastre o trusted publisher; não mova a tag. A partir da segunda versão tudo sai pelo Actions.
+
+Só tags em commits alcançáveis a partir de `main` publicam (o job `conferir` recusa as demais). Versões de pré-lançamento (`1.2.3-rc.1`) saem no npm com a dist-tag `next`; na publicação manual use `npm publish --access public --tag next`.
 
 ## Publicação manual, da sua máquina
 
