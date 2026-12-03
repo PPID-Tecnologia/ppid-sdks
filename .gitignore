@@ -6,3 +6,7 @@ obj/
 dist/
 *.kiota.log
 nupkg/
+
+# variáveis locais (chaves)
+.env
+.env.*
