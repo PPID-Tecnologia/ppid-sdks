@@ -25,7 +25,36 @@ using var ppid = new PpidClient(new PpidClientOptions
 Console.WriteLine(ppid.Ambiente); // "sandbox" | "producao"
 ```
 
-Opções extras de `PpidClientOptions`: `UrlBase` (padrão `https://ppid.api.br`), `Timeout` (`TimeSpan`, 30 s), `MaxRetentativas` (3), `Logger` (`IPpidLogger`). Chave malformada lança `PpidError` (`CHAVE_INVALIDA`) no construtor, sem rede e sem repetir a chave na mensagem. Crie **um** `PpidClient` por processo e reaproveite-o (ele guarda o token e é seguro entre threads).
+Opções extras de `PpidClientOptions`: `UrlBase` (padrão `https://ppid.api.br`), `Timeout` (`TimeSpan`, 30 s), `MaxRetentativas` (3), `Logger` (`IPpidLogger`), `HandlerHttp` (`HttpMessageHandler`). Chave malformada lança `PpidError` (`CHAVE_INVALIDA`) no construtor, sem rede e sem repetir a chave na mensagem. Crie **um** `PpidClient` por processo e reaproveite-o (ele guarda o token e é seguro entre threads).
+
+### Cliente HTTP próprio (proxy, CA própria, mTLS)
+
+`HandlerHttp` recebe o `HttpMessageHandler` de transporte, usado na troca de token **e** nas chamadas à API. A cadeia do SDK (token, `Idempotency-Key`, retentativas, erros) e o `Timeout` ficam por cima dele. O `PpidClient` não descarta o handler: quem o criou continua dono.
+
+```csharp
+using System.Net;
+using System.Security.Cryptography.X509Certificates;
+
+var handler = new SocketsHttpHandler
+{
+    // Proxy corporativo com autenticação:
+    Proxy = new WebProxy("http://proxy.interno:3128") { Credentials = new NetworkCredential("usuario", "senha") },
+    UseProxy = true,
+    AllowAutoRedirect = false,
+    // Certificado de cliente (mTLS) e validação com CA própria:
+    SslOptions =
+    {
+        ClientCertificates = new X509CertificateCollection { new X509Certificate2("cliente.pfx", "senha") },
+        // RemoteCertificateValidationCallback = ... (confira a cadeia contra a sua CA)
+    },
+};
+
+using var ppid = new PpidClient(new PpidClientOptions
+{
+    Chave = Environment.GetEnvironmentVariable("PPID_CHAVE"),
+    HandlerHttp = handler,
+});
+```
 
 ## Dossiê
 

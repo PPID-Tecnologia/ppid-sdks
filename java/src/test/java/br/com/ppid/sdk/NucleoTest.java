@@ -489,4 +489,28 @@ class NucleoTest {
         assertTrue(erro.retryable());
         assertEquals(4, c.dossies().size());
     }
+
+    // ---- Cliente HTTP substituível ----
+
+    @Test
+    void cliente_http_informado_e_usado_na_troca_de_token_e_na_chamada_a_api_com_a_cadeia_valendo() {
+        List<String> vistos = new CopyOnWriteArrayList<>();
+        okhttp3.OkHttpClient meu = new okhttp3.OkHttpClient.Builder()
+                .addInterceptor(chain -> {
+                    okhttp3.Request r = chain.request();
+                    String auth = r.header("Authorization");
+                    vistos.add(r.method() + " " + r.url().encodedPath() + " " + (auth == null ? "-" : auth.startsWith("Basic ") ? "Basic" : auth));
+                    return chain.proceed(r);
+                })
+                .build();
+        RelogioFalso relogio = new RelogioFalso();
+        Cenario c = montar((ch, n) -> n == 0 ? problema(503, "").setHeader("Retry-After", "1") : json(200, "{\"itens\":[]}"),
+                b -> b.clienteHttp(meu).relogio(relogio));
+        c.listar();
+        assertEquals(3, vistos.size(), vistos + " servidor=" + c.srv.chamadas());
+        assertEquals("POST /v1/oauth/token Basic", vistos.get(0));
+        assertEquals("GET /v1/dossies Bearer tok-1", vistos.get(1));
+        assertEquals("GET /v1/dossies Bearer tok-1", vistos.get(2));
+        assertEquals(2, c.dossies().size());
+    }
 }

@@ -358,6 +358,49 @@ public sealed class NucleoTests : IAsyncLifetime
     }
 
     /// <summary>Fluxo de leitura sem posição nem tamanho (como um socket).</summary>
+    // ---- Cliente HTTP substituível ----
+
+    /// <summary>Handler de transporte do cliente: anota cada requisição e segue para a rede.</summary>
+    private sealed class HandlerQueAnota : DelegatingHandler
+    {
+        public List<string> Vistos { get; } = new();
+        public bool Descartado { get; private set; }
+
+        public HandlerQueAnota() : base(new SocketsHttpHandler())
+        {
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var auth = request.Headers.Authorization;
+            lock (Vistos)
+            {
+                Vistos.Add($"{request.Method} {request.RequestUri!.AbsolutePath} {(auth is null ? "-" : auth.Scheme == "Basic" ? "Basic" : auth.ToString())}");
+            }
+            return base.SendAsync(request, cancellationToken);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            Descartado = true;
+            base.Dispose(disposing);
+        }
+    }
+
+    [Fact]
+    public async Task ClienteHttp_HandlerInformadoEUsadoNaTrocaDeTokenENaChamadaAApiComACadeiaValendo()
+    {
+        using var meu = new HandlerQueAnota();
+        var relogio = new RelogioFalso();
+        var c = Montar((_, n) => n == 0 ? Problema(503).Com("Retry-After", "1") : Json(200, "{\"itens\":[]}"),
+            o => { o.HandlerHttp = meu; o.Relogio = relogio; });
+        await c.Listar();
+        Assert.Equal(new[] { "POST /v1/oauth/token Basic", "GET /v1/dossies Bearer tok-1", "GET /v1/dossies Bearer tok-1" }, meu.Vistos);
+        Assert.Equal(2, c.Dossies.Count);
+        c.Cliente.Dispose();
+        Assert.False(meu.Descartado);
+    }
+
     private sealed class FluxoSoLeitura(byte[] dados) : Stream
     {
         private readonly MemoryStream _ms = new(dados);

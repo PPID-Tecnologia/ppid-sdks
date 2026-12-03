@@ -392,3 +392,23 @@ describe('troca de token com cancelamento e prazo', () => {
     await cliente.api.v1.dossies.get();
   });
 });
+
+describe('cliente HTTP substituível', () => {
+  it('fetch informado é usado na troca de token e na chamada à API, com a cadeia valendo', async () => {
+    const vistos: { metodo: string; caminho: string; authorization: string | null }[] = [];
+    const meuFetch: typeof fetch = async (entrada, init) => {
+      const url = new URL(entrada instanceof Request ? entrada.url : String(entrada));
+      vistos.push({ metodo: (init?.method ?? 'GET').toUpperCase(), caminho: url.pathname, authorization: new Headers(init?.headers).get('authorization') });
+      return fetch(entrada, init);
+    };
+    const { srv, cliente } = await montar((_c, res, n) => (n === 0 ? problema(res, 503, {}, { 'Retry-After': '0' }) : responder(res, 200, { itens: [] })), {
+      fetch: meuFetch,
+      relogio: new RelogioFalso(),
+    });
+    await cliente.api.v1.dossies.get();
+    expect(vistos.map((v) => `${v.metodo} ${v.caminho}`)).toEqual(['POST /v1/oauth/token', 'GET /v1/dossies', 'GET /v1/dossies']);
+    expect(vistos[0]!.authorization).toMatch(/^Basic /);
+    expect(vistos[1]!.authorization).toBe('Bearer tok-1');
+    expect(srv.chamadas).toHaveLength(3);
+  });
+});

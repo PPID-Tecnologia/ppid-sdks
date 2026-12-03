@@ -28,7 +28,33 @@ PpidClient ppid = PpidClient.builder()
 System.out.println(ppid.ambiente()); // "sandbox" | "producao"
 ```
 
-Opções extras do builder: `urlBase` (padrão `https://ppid.api.br`), `timeout` (`Duration`, 30 s), `maxRetentativas` (3), `logger`. Chave malformada falha no `build()`, sem rede e sem repetir a chave na mensagem.
+Opções extras do builder: `urlBase` (padrão `https://ppid.api.br`), `timeout` (`Duration`, 30 s), `maxRetentativas` (3), `logger`, `clienteHttp`. Chave malformada falha no `build()`, sem rede e sem repetir a chave na mensagem.
+
+### Cliente HTTP próprio (proxy, CA própria, mTLS)
+
+`clienteHttp(OkHttpClient)` recebe um cliente OkHttp já configurado. O SDK deriva dele (por `newBuilder()`, sem alterar o seu) o cliente da troca de token **e** o das chamadas à API, acrescentando a própria cadeia (token, `Idempotency-Key`, retentativas, erros) e aplicando o `timeout`.
+
+```java
+import java.net.InetSocketAddress;
+import java.net.Proxy;
+import okhttp3.Credentials;
+import okhttp3.OkHttpClient;
+
+OkHttpClient base = new OkHttpClient.Builder()
+        // Proxy corporativo com autenticação:
+        .proxy(new Proxy(Proxy.Type.HTTP, new InetSocketAddress("proxy.interno", 3128)))
+        .proxyAuthenticator((rota, resposta) -> resposta.request().newBuilder()
+                .header("Proxy-Authorization", Credentials.basic("usuario", "senha"))
+                .build())
+        // CA própria e certificado de cliente (mTLS): monte o SSLContext com o seu KeyStore/TrustStore.
+        // .sslSocketFactory(sslContext.getSocketFactory(), trustManager)
+        .build();
+
+PpidClient ppid = PpidClient.builder()
+        .chave(System.getenv("PPID_CHAVE"))
+        .clienteHttp(base)
+        .build();
+```
 
 ## Dossiê
 

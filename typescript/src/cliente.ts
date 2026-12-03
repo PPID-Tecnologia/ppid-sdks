@@ -24,6 +24,12 @@ export interface OpcoesPpidClient {
   logger?: PpidLogger;
   /** Relógio injetável (testes). */
   relogio?: Relogio;
+  /**
+   * Implementação de `fetch` usada na troca de token e nas chamadas à API (ex.: `fetch` do `undici` com um
+   * `ProxyAgent` ou um `Agent` com CA própria/mTLS). O token, a idempotência, as retentativas e o `timeoutMs`
+   * continuam valendo. Padrão: o `fetch` global.
+   */
+  fetch?: typeof fetch;
 }
 
 /** Partes internas que as fachadas de produto reaproveitam (não fazem parte da API estável). */
@@ -61,11 +67,13 @@ export class PpidClient {
     const maxRetentativas = opcoes.maxRetentativas ?? 3;
     const relogio = opcoes.relogio ?? relogioPadrao;
     const { logger } = opcoes;
+    const personalizado = opcoes.fetch;
+    const transporte: typeof fetch | undefined = personalizado ? (entrada, init) => personalizado(entrada, init) : undefined;
 
-    const provedorToken = new ProvedorToken({ urlBase, clientId, chave: opcoes.chave, relogio, logger, timeoutMs, maxRetentativas });
+    const provedorToken = new ProvedorToken({ urlBase, clientId, chave: opcoes.chave, relogio, logger, timeoutMs, maxRetentativas, fetch: transporte });
     // Ordem, de fora para dentro: erro → inspeção de cabeçalhos (só para quem pede, ex.: `Retry-After` do aguardar)
-    // → idempotência → retentativa → token → fetch.
-    const http = KiotaClientFactory.create(undefined, [
+    // → idempotência → retentativa → token → fetch (o do cliente, se informado).
+    const http = KiotaClientFactory.create(transporte, [
       new ErroHandler(logger),
       new HeadersInspectionHandler(),
       new IdempotenciaHandler(),

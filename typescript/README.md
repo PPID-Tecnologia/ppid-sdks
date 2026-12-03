@@ -22,7 +22,26 @@ const ppid = new PpidClient({ chave: process.env.PPID_CHAVE! });
 console.log(ppid.ambiente); // "sandbox" | "producao"
 ```
 
-Opções extras: `urlBase` (padrão `https://ppid.api.br`), `timeoutMs` (30000), `maxRetentativas` (3), `logger`. Chave malformada falha na construção, sem rede e sem repetir a chave na mensagem.
+Opções extras: `urlBase` (padrão `https://ppid.api.br`), `timeoutMs` (30000), `maxRetentativas` (3), `logger`, `fetch`. Chave malformada falha na construção, sem rede e sem repetir a chave na mensagem.
+
+### Cliente HTTP próprio (proxy, CA própria, mTLS)
+
+A opção `fetch` troca a implementação usada na troca de token **e** nas chamadas à API. O token, a `Idempotency-Key`, as retentativas e o `timeoutMs` continuam valendo. Exemplo com o [`undici`](https://www.npmjs.com/package/undici) (instale no seu projeto):
+
+```ts
+import { readFileSync } from 'node:fs';
+import { Agent, fetch as undiciFetch, ProxyAgent } from 'undici';
+
+// Proxy corporativo com autenticação:
+const dispatcher = new ProxyAgent({ uri: 'http://proxy.interno:3128', token: `Basic ${btoa('usuario:senha')}` });
+// Ou CA própria e certificado de cliente (mTLS):
+// const dispatcher = new Agent({ connect: { ca: readFileSync('ca.pem'), cert: readFileSync('cliente.pem'), key: readFileSync('cliente.key') } });
+
+const ppid = new PpidClient({
+  chave: process.env.PPID_CHAVE!,
+  fetch: ((url, init) => undiciFetch(url, { ...init, dispatcher })) as typeof fetch,
+});
+```
 
 ## Dossiê
 

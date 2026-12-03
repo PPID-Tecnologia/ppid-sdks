@@ -36,8 +36,12 @@ internal sealed class ProvedorToken : IDisposable
     private TokenEmCache? _cache;
     private TaskCompletionSource<string>? _emVoo;
 
+    /// <param name="transporte">
+    /// Handler HTTP informado pelo cliente (proxy, CA, mTLS); não é descartado aqui. Sem ele, um
+    /// <see cref="SocketsHttpHandler"/> próprio, sem redirecionamento nem cookies.
+    /// </param>
     public ProvedorToken(string urlBase, Chave chaveLida, string chave, IRelogio relogio, IPpidLogger? logger,
-        TimeSpan timeout, int maxRetentativas)
+        TimeSpan timeout, int maxRetentativas, HttpMessageHandler? transporte = null)
     {
         _urlToken = urlBase + "/v1/oauth/token";
         _basic = "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(chaveLida.ClientId + ":" + chave));
@@ -45,11 +49,11 @@ internal sealed class ProvedorToken : IDisposable
         _logger = logger;
         _timeout = timeout;
         _maxRetentativas = maxRetentativas;
-        // Sem redirecionamento nem cookies; o prazo de cada tentativa é do CancellationTokenSource.
-        _http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
-        {
-            Timeout = Timeout.InfiniteTimeSpan,
-        };
+        // Sem redirecionamento nem cookies (no handler próprio); o prazo de cada tentativa é do CancellationTokenSource.
+        _http = transporte is null
+            ? new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
+            : new HttpClient(transporte, disposeHandler: false);
+        _http.Timeout = Timeout.InfiniteTimeSpan;
     }
 
     private string? Valido()

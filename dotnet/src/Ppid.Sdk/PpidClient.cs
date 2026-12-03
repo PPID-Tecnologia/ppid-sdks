@@ -29,6 +29,14 @@ public sealed class PpidClientOptions
     /// <summary>Relógio injetável (testes). Padrão: o relógio do sistema.</summary>
     public IRelogio? Relogio { get; set; }
 
+    /// <summary>
+    /// Handler HTTP de transporte (proxy com autenticação, CA própria, mTLS), usado na troca de token e nas chamadas
+    /// à API. A cadeia do SDK (erro → idempotência → retentativa → token) e o <see cref="Timeout"/> ficam por cima
+    /// dele. O <see cref="PpidClient"/> não o descarta: quem o criou continua dono. Padrão: o handler do Kiota.
+    /// </summary>
+    [JsonIgnore]
+    public HttpMessageHandler? HandlerHttp { get; set; }
+
     /// <inheritdoc />
     public override string ToString() => "PpidClientOptions";
 }
@@ -93,7 +101,8 @@ public sealed class PpidClient : IDisposable
         var relogio = opcoes.Relogio ?? RelogioPadrao.Instancia;
         var logger = opcoes.Logger;
 
-        var provedor = new ProvedorToken(urlBase, chave, opcoes.Chave!, relogio, logger, timeout, maxRetentativas);
+        var provedor = new ProvedorToken(urlBase, chave, opcoes.Chave!, relogio, logger, timeout, maxRetentativas,
+            opcoes.HandlerHttp);
 
         var cadeia = new List<DelegatingHandler>
         {
@@ -114,9 +123,12 @@ public sealed class PpidClient : IDisposable
             cadeia.Add(padrao);
         }
         // O prazo de cada tentativa é do RetentativaHandler; o HttpClient não tem prazo próprio (nem corta PDF em stream).
+        // O handler informado entra embrulhado: descartar o cliente não o descarta.
+        HttpMessageHandler transporte = opcoes.HandlerHttp is null
+            ? KiotaClientFactory.GetDefaultHttpMessageHandler()
+            : new SemDescartar(opcoes.HandlerHttp);
         var http = new HttpClient(
-            KiotaClientFactory.ChainHandlersCollectionAndGetFirstLink(
-                KiotaClientFactory.GetDefaultHttpMessageHandler(), cadeia.ToArray())!,
+            KiotaClientFactory.ChainHandlersCollectionAndGetFirstLink(transporte, cadeia.ToArray())!,
             disposeHandler: true)
         {
             Timeout = System.Threading.Timeout.InfiniteTimeSpan,
@@ -145,4 +157,17 @@ public sealed class PpidClient : IDisposable
 
     /// <inheritdoc />
     public override string ToString() => $"PpidClient[ambiente={Ambiente}]";
+}
+
+/// <summary>Repassa ao handler do cliente sem descartá-lo junto com a cadeia do SDK.</summary>
+internal sealed class SemDescartar : DelegatingHandler
+{
+    public SemDescartar(HttpMessageHandler interno) : base(interno)
+    {
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        // de propósito não chama base.Dispose: ela descartaria o handler interno, que é do cliente
+    }
 }

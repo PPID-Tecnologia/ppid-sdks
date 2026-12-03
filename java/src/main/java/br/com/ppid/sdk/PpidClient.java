@@ -53,7 +53,8 @@ public final class PpidClient {
         int maxRetentativas = b.maxRetentativas != null ? b.maxRetentativas : 3;
         Relogio relogio = b.relogio != null ? b.relogio : Relogio.PADRAO;
 
-        ProvedorToken provedor = new ProvedorToken(urlBase, chave, b.chave, relogio, b.logger, timeout, maxRetentativas);
+        ProvedorToken provedor = new ProvedorToken(urlBase, chave, b.chave, relogio, b.logger, timeout, maxRetentativas,
+                b.clienteHttp);
 
         List<Interceptor> cadeia = new ArrayList<>();
         cadeia.add(new ErroInterceptor(b.logger));
@@ -67,7 +68,18 @@ public final class PpidClient {
                 cadeia.add(padrao);
             }
         }
-        OkHttpClient http = KiotaClientFactory.create(cadeia)
+        OkHttpClient.Builder construtor;
+        if (b.clienteHttp == null) {
+            construtor = KiotaClientFactory.create(cadeia);
+        } else {
+            // Mesmos padrões do KiotaClientFactory.create, sobre o cliente informado; a cadeia do SDK fica por fora
+            // dos interceptors que ele já tiver.
+            construtor = b.clienteHttp.newBuilder()
+                    .followRedirects(false)
+                    .callTimeout(Duration.ofSeconds(100));
+            construtor.interceptors().addAll(0, cadeia);
+        }
+        OkHttpClient http = construtor
                 .connectTimeout(timeout)
                 .readTimeout(timeout)
                 .writeTimeout(timeout)
@@ -138,6 +150,7 @@ public final class PpidClient {
         private Integer maxRetentativas;
         private PpidLogger logger;
         private Relogio relogio;
+        private OkHttpClient clienteHttp;
 
         private Builder() {
         }
@@ -171,6 +184,17 @@ public final class PpidClient {
 
         public Builder logger(PpidLogger logger) {
             this.logger = logger;
+            return this;
+        }
+
+        /**
+         * Cliente HTTP base (proxy com autenticação, CA própria, mTLS, pool, dispatcher). O SDK deriva dele, por
+         * {@code newBuilder()}, o cliente da API e o da troca de token: acrescenta a sua cadeia (erro → cancelamento →
+         * idempotência → retentativa → token) e aplica o {@code timeout}, sem redirecionamento nem repetição
+         * automática do OkHttp. O cliente informado não é alterado.
+         */
+        public Builder clienteHttp(OkHttpClient clienteHttp) {
+            this.clienteHttp = Objects.requireNonNull(clienteHttp, "clienteHttp");
             return this;
         }
 

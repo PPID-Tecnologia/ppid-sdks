@@ -21,7 +21,8 @@ import okhttp3.ResponseBody;
 
 /**
  * Troca a chave de API por um token de 60 s e o guarda; uma única troca em voo atende todas as chamadas
- * concorrentes. A troca usa um {@link OkHttpClient} próprio, fora da cadeia de interceptors.
+ * concorrentes. A troca usa um {@link OkHttpClient} próprio (derivado do cliente HTTP informado, se houver), fora
+ * da cadeia de interceptors.
  *
  * <p>A chave não é guardada: só o cabeçalho {@code Basic} já montado, em campo privado, e {@link #toString()}
  * não revela nada disso.
@@ -51,6 +52,15 @@ public final class ProvedorToken {
 
     public ProvedorToken(String urlBase, Chave chaveLida, String chave, Relogio relogio, PpidLogger logger,
                          Duration timeout, int maxRetentativas) {
+        this(urlBase, chaveLida, chave, relogio, logger, timeout, maxRetentativas, null);
+    }
+
+    /**
+     * Com {@code base}, a troca sai de um {@code newBuilder()} dele (proxy, CA, mTLS e interceptors do cliente),
+     * com os prazos e as regras de redirecionamento do SDK.
+     */
+    public ProvedorToken(String urlBase, Chave chaveLida, String chave, Relogio relogio, PpidLogger logger,
+                         Duration timeout, int maxRetentativas, OkHttpClient base) {
         this.urlToken = urlBase + "/v1/oauth/token";
         this.basic = "Basic " + Base64.getEncoder()
                 .encodeToString((chaveLida.clientId() + ":" + chave).getBytes(StandardCharsets.UTF_8));
@@ -58,7 +68,7 @@ public final class ProvedorToken {
         this.logger = logger;
         this.timeoutMs = timeout.toMillis();
         this.maxRetentativas = maxRetentativas;
-        this.http = new OkHttpClient.Builder()
+        this.http = (base != null ? base.newBuilder() : new OkHttpClient.Builder())
                 .connectTimeout(timeout)
                 .readTimeout(timeout)
                 .writeTimeout(timeout)
