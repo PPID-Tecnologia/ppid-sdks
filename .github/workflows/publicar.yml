@@ -1,0 +1,163 @@
+name: Publicar
+
+# Dispara na tag vX.Y.Z. As três linguagens saem juntas, com o mesmo número de versão.
+# Ordem: conferir (tag, versão) -> testar (as três suítes) -> publicar (npm, NuGet, Maven em paralelo).
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+jobs:
+  conferir:
+    name: Conferir tag, versão e scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: A tag tem de apontar para um commit da main
+        run: |
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "A tag não aponta para um commit alcançável a partir de main; não publico código não revisado."
+            exit 1
+          fi
+      - name: A tag tem de bater com package.json, pom.xml e Ppid.Sdk.csproj
+        env:
+          TAG: ${{ github.ref_name }}
+        run: node scripts/versao.mjs --conferir "${TAG#v}"
+      - run: node --test scripts/*.test.mjs
+
+  testar:
+    name: Testar as três linguagens
+    needs: conferir
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: typescript/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: typescript/pnpm-lock.yaml
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: TypeScript
+        working-directory: typescript
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm build
+          pnpm test
+      - name: Java (inclui o perfil release, sem assinar)
+        working-directory: java
+        run: |
+          mvn --batch-mode --no-transfer-progress test
+          mvn --batch-mode --no-transfer-progress -Prelease -DskipTests -Dgpg.skip verify
+      - name: .NET (net8.0 e net10.0) e pack
+        run: |
+          dotnet test dotnet/Ppid.Sdk.sln --configuration Release
+          dotnet pack dotnet/src/Ppid.Sdk/Ppid.Sdk.csproj --configuration Release --output "$RUNNER_TEMP/nupkg"
+
+  npm:
+    name: npm
+    needs: [conferir, testar]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # trusted publishing (OIDC) e provenance
+    defaults:
+      run:
+        working-directory: typescript
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: typescript/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: pnpm
+          cache-dependency-path: typescript/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      # npm >= 11.5 faz o login por OIDC sozinho (sem NPM_TOKEN) e gera a provenance.
+      # Pré-lançamento (versão com "-") sai na dist-tag "next", nunca em "latest".
+      - name: Publicar
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          npm install --global npm@11
+          if [[ "${TAG#v}" == *-* ]]; then dist_tag=next; else dist_tag=latest; fi
+          npm publish --provenance --access public --tag "$dist_tag"
+
+  nuget:
+    name: NuGet
+    needs: [conferir, testar]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # trusted publishing (OIDC)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - run: dotnet pack dotnet/src/Ppid.Sdk/Ppid.Sdk.csproj --configuration Release --output nupkg
+      - name: Login no NuGet (token efêmero por OIDC)
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USUARIO }} # nome do perfil em nuget.org
+      - name: Publicar
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "nupkg/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+  maven:
+    name: Maven Central
+    needs: [conferir, testar]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: java
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+          server-id: central
+          server-username: CENTRAL_USUARIO
+          server-password: CENTRAL_SENHA
+          gpg-private-key: ${{ secrets.GPG_CHAVE_PRIVADA }}
+          gpg-passphrase: MAVEN_GPG_PASSPHRASE
+      - name: Assinar e publicar
+        env:
+          CENTRAL_USUARIO: ${{ secrets.CENTRAL_USUARIO }}
+          CENTRAL_SENHA: ${{ secrets.CENTRAL_SENHA }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_SENHA }}
+        run: mvn --batch-mode --no-transfer-progress -Prelease -DskipTests deploy

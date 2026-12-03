@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Ppid.Sdk</RootNamespace>
+    <AssemblyName>Ppid.Sdk</AssemblyName>
+    <PackageId>Ppid.Sdk</PackageId>
+    <Version>0.1.0</Version>
+    <Description>SDK da API da PPID para back-ends: troca a chave de API por token, repete com segurança e põe Idempotency-Key.</Description>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/PPID-Tecnologia/ppid-sdks</RepositoryUrl>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Kiota.Bundle" Version="1.22.2" />
+    <!-- Biblioteca oficial do Standard Webhooks para .NET (lista do padrão); fixada como no TS e no Java. -->
+    <PackageReference Include="StandardWebhooks.StandardWebhooks" Version="1.3.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Lista de POST idempotentes e de repetição segura: a mesma do contrato, embutida no pacote. -->
+    <EmbeddedResource Include="..\..\..\contrato\operacoes.json" LogicalName="operacoes.json" Link="Nucleo\operacoes.json" />
+    <InternalsVisibleTo Include="Ppid.Sdk.Tests" />
+  </ItemGroup>
+
+</Project>

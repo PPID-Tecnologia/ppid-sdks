@@ -1,0 +1,2 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0
+COPY --from=mcr.microsoft.com/dotnet/aspnet:8.0 /usr/share/dotnet/shared /usr/share/dotnet/shared

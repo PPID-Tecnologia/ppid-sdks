@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "typeRoots": ["../../typescript/node_modules/@types"],
+    "types": ["node"],
+    "paths": { "@ppid-tecnologia/sdk": ["../../typescript/src/index.ts"] }
+  },
+  "include": ["*.ts"]
+}
