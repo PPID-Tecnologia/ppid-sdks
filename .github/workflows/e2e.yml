@@ -1,0 +1,68 @@
+name: e2e (sandbox)
+
+# Fala com a sandbox real da PPID. Fica fora do CI de PR: depende de segredos e de rede externa.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e
+  cancel-in-progress: false
+
+env:
+  PPID_SDK_TEST_KEY: ${{ secrets.PPID_SDK_TEST_KEY }}
+  PPID_SDK_TEST_PRODUTO: ${{ secrets.PPID_SDK_TEST_PRODUTO }}
+  PPID_SDK_TEST_ENTRADAS: ${{ secrets.PPID_SDK_TEST_ENTRADAS }}
+
+jobs:
+  typescript:
+    name: e2e TypeScript
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: typescript
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: typescript/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: typescript/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm test:e2e
+
+  java:
+    name: e2e Java
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: java
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+      - run: mvn --batch-mode --no-transfer-progress -Pe2e verify
+
+  dotnet:
+    name: e2e .NET
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      # Projeto fora de Ppid.Sdk.sln de propósito: rodar explicitamente.
+      - run: dotnet test dotnet/tests/Ppid.Sdk.E2E --configuration Release

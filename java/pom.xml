@@ -19,6 +19,20 @@
     </license>
   </licenses>
 
+  <developers>
+    <developer>
+      <name>PPID Tecnologia</name>
+      <organization>PPID Tecnologia</organization>
+      <organizationUrl>https://ppid.com.br</organizationUrl>
+    </developer>
+  </developers>
+
+  <scm>
+    <connection>scm:git:https://github.com/PPID-Tecnologia/ppid-sdks.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/PPID-Tecnologia/ppid-sdks.git</developerConnection>
+    <url>https://github.com/PPID-Tecnologia/ppid-sdks</url>
+  </scm>
+
   <properties>
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -118,6 +132,78 @@
   </build>
 
   <profiles>
+    <!-- Publicação no Maven Central: `mvn -Prelease deploy` (ver RELEASING.md). Fora deste perfil nada disso roda. -->
+    <profile>
+      <id>release</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-source-plugin</artifactId>
+            <version>3.3.1</version>
+            <executions>
+              <execution>
+                <id>anexar-fontes</id>
+                <goals>
+                  <goal>jar-no-fork</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-javadoc-plugin</artifactId>
+            <version>3.11.2</version>
+            <configuration>
+              <!-- O código gerado pelo Kiota não tem Javadoc completo: não deixar o doclint barrar o lançamento. -->
+              <doclint>none</doclint>
+              <quiet>true</quiet>
+            </configuration>
+            <executions>
+              <execution>
+                <id>anexar-javadoc</id>
+                <goals>
+                  <goal>jar</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-gpg-plugin</artifactId>
+            <version>3.2.7</version>
+            <configuration>
+              <!-- A senha vem de MAVEN_GPG_PASSPHRASE; a chave fica no chaveiro do runner ou da máquina. -->
+              <bestPractices>true</bestPractices>
+              <gpgArguments>
+                <arg>--pinentry-mode</arg>
+                <arg>loopback</arg>
+              </gpgArguments>
+            </configuration>
+            <executions>
+              <execution>
+                <id>assinar</id>
+                <phase>verify</phase>
+                <goals>
+                  <goal>sign</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.sonatype.central</groupId>
+            <artifactId>central-publishing-maven-plugin</artifactId>
+            <version>0.7.0</version>
+            <extensions>true</extensions>
+            <configuration>
+              <publishingServerId>central</publishingServerId>
+              <autoPublish>true</autoPublish>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+
     <!-- e2e na sandbox real: `mvn -Pe2e verify`. Falha (não ignora) sem PPID_SDK_TEST_KEY, PPID_SDK_TEST_PRODUTO e PPID_SDK_TEST_ENTRADAS. -->
     <profile>
       <id>e2e</id>
