@@ -47,8 +47,10 @@ export function gerar() {
   gravarOperacoes(raiz);
   for (const { linguagem, namespace, pasta } of LINGUAGENS) {
     console.log(`Kiota ${linguagem} -> ${pasta}`);
+    // No Linux (CI), o contêiner roda com o usuário do host para poder gravar na pasta montada.
+    const usuario = typeof process.getuid === 'function' ? ['--user', `${process.getuid()}:${process.getgid()}`] : [];
     const args = [
-      'run', '--rm', '-v', `${dir}:/work`, KIOTA_IMAGEM,
+      'run', '--rm', ...usuario, '-v', `${dir}:/work`, KIOTA_IMAGEM,
       'generate', '--openapi', '/work/contrato/openapi.json', '--language', linguagem,
       '--class-name', 'PpidApi', '--namespace-name', namespace, '--output', `/work/${pasta}`,
       '--exclude-path', '/v1/oauth/token', '--clean-output',
