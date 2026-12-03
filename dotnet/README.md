@@ -135,6 +135,7 @@ Toda falha da API ou de transporte vira `PpidError`:
 | `Title`, `Detail` | texto do `ProblemDto` |
 | `Retryable` | se repetir mais tarde pode funcionar |
 | `CorrelationId` | informe ao suporte da PPID |
+| `Erros` | `IReadOnlyList<ErroCampo>` com `Pointer`, `Code`, `Detail` (ex.: validação 400); vazia se o servidor não mandou |
 
 `PpidTempoEsgotado` (com `OperacaoId`) indica que o prazo do `AguardarAsync` acabou; a operação continua no servidor. Chave, segredo, token e `uploadToken` nunca aparecem em log, mensagem ou exceção.
 

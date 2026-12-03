@@ -1,8 +1,11 @@
 package br.com.ppid.sdk.nucleo;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Erro devolvido pela API (ou falha de rede, de tempo ou de chave, com {@code status} 0).
@@ -19,9 +22,16 @@ public class PpidError extends RuntimeException {
     private final String correlationId;
     private final String instance;
     private final String type;
+    private final List<ErroCampo> erros;
 
     public PpidError(int status, String code, String title, String detail, Boolean retryable,
                      String correlationId, String instance, String type) {
+        this(status, code, title, detail, retryable, correlationId, instance, type, List.of());
+    }
+
+    /** Como o outro, com os erros por campo ({@code errors[]} do {@code problem+json}). */
+    public PpidError(int status, String code, String title, String detail, Boolean retryable,
+                     String correlationId, String instance, String type, List<ErroCampo> erros) {
         super(montarMensagem(status, code, title, detail, correlationId));
         this.status = status;
         this.code = code;
@@ -31,6 +41,7 @@ public class PpidError extends RuntimeException {
         this.correlationId = correlationId;
         this.instance = instance;
         this.type = type;
+        this.erros = erros == null ? List.of() : List.copyOf(erros);
     }
 
     /** Atalho para erros gerados pelo próprio SDK (sem correlationId, instance nem type). */
@@ -89,6 +100,28 @@ public class PpidError extends RuntimeException {
         return type;
     }
 
+    /** Erros por campo (ex.: validação 400), em lista imutável; vazia quando o servidor não mandou. */
+    public List<ErroCampo> erros() {
+        return erros;
+    }
+
+    /** Lê {@code errors: [{pointer, code, detail}]}; só esses três campos, só texto. */
+    private static List<ErroCampo> errosDeCampo(JsonObject o) {
+        JsonElement e = o.get("errors");
+        if (e == null || !e.isJsonArray()) {
+            return List.of();
+        }
+        JsonArray lista = e.getAsJsonArray();
+        List<ErroCampo> erros = new ArrayList<>(lista.size());
+        for (JsonElement item : lista) {
+            if (item.isJsonObject()) {
+                JsonObject campo = item.getAsJsonObject();
+                erros.add(new ErroCampo(texto(campo, "pointer"), texto(campo, "code"), texto(campo, "detail")));
+            }
+        }
+        return erros;
+    }
+
     private static String texto(JsonObject o, String campo) {
         JsonElement e = o.get(campo);
         return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isString() ? e.getAsString() : null;
@@ -126,7 +159,7 @@ public class PpidError extends RuntimeException {
         JsonElement r = o.get("retryable");
         Boolean retryable = r != null && r.isJsonPrimitive() && r.getAsJsonPrimitive().isBoolean() ? r.getAsBoolean() : null;
         return new PpidError(st, code, texto(o, "title"), detail, retryable,
-                texto(o, "correlationId"), texto(o, "instance"), texto(o, "type"));
+                texto(o, "correlationId"), texto(o, "instance"), texto(o, "type"), errosDeCampo(o));
     }
 
     /**

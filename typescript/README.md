@@ -114,6 +114,7 @@ Toda falha da API ou de transporte vira `PpidError`:
 | `title`, `detail` | texto do `ProblemDto` |
 | `retryable` | se repetir mais tarde pode funcionar |
 | `correlationId` | informe ao suporte da PPID |
+| `erros` | erros por campo (`{ pointer, code, detail }`, ex.: validação 400); vazio se o servidor não mandou |
 
 `PpidTempoEsgotado` (com `operacaoId`) indica que o prazo do `aguardar` acabou; a operação continua no servidor. Chave, segredo, token e `uploadToken` nunca aparecem em log, mensagem ou exceção.
 

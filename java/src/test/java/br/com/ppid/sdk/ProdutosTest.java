@@ -672,6 +672,30 @@ class ProdutosTest {
         assertEquals(15_000L, soma(relogio));
     }
 
+    // ---- PpidError.erros ----
+
+    @Test
+    void PpidError_expoe_os_erros_por_campo_do_problem_json_400() {
+        Cenario c = montar((ch, n) -> problema(400, "\"code\":\"VALIDATION_FAILED\",\"correlationId\":\"cor-1\",\"errors\":["
+                + "{\"pointer\":\"/inputs/cnpj\",\"code\":\"INVALID_FORMAT\",\"detail\":\"Use só dígitos.\",\"value\":\"nao-deve-aparecer\"},"
+                + "{\"pointer\":\"/productId\",\"code\":\"REQUIRED\"}]"));
+        PpidError erro = assertThrows(PpidError.class,
+                () -> c.cliente.dossies().criar(Dossies.CriarParams.builder().produtoId("prd_x").build()));
+        assertEquals(400, erro.status());
+        assertEquals(List.of(new br.com.ppid.sdk.nucleo.ErroCampo("/inputs/cnpj", "INVALID_FORMAT", "Use só dígitos."),
+                new br.com.ppid.sdk.nucleo.ErroCampo("/productId", "REQUIRED", null)), erro.erros());
+        assertThrows(UnsupportedOperationException.class, () -> erro.erros().clear());
+        assertFalse(erro.erros().toString().contains("nao-deve-aparecer"));
+    }
+
+    @Test
+    void PpidError_sem_errors_no_corpo_tem_erros_vazio() {
+        Cenario c = montar((ch, n) -> problema(404, "\"code\":\"NOT_FOUND\""));
+        PpidError erro = assertThrows(PpidError.class, () -> c.cliente.dossies().obter("dos_a"));
+        assertTrue(erro.erros().isEmpty());
+        assertTrue(new PpidError(0, "X", null, null, false).erros().isEmpty());
+    }
+
     // ---- PDF ----
 
     private static byte[] pdf() {

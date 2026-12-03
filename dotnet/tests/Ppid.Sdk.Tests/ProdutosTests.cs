@@ -866,6 +866,42 @@ public sealed class ProdutosTests : IAsyncLifetime
         Assert.Equal(15_000, c.Relogio.Esperas.Sum());
     }
 
+    // ---- PpidError.Erros ----
+
+    [Fact]
+    public async Task PpidError_expoe_os_erros_por_campo_do_problem_json_400()
+    {
+        var c = Montar((q, n) => Problema(400, "\"code\":\"VALIDATION_FAILED\",\"correlationId\":\"cor-1\",\"errors\":["
+            + "{\"pointer\":\"/inputs/cnpj\",\"code\":\"INVALID_FORMAT\",\"detail\":\"Use só dígitos.\",\"value\":\"nao-deve-aparecer\"},"
+            + "{\"pointer\":\"/productId\",\"code\":\"REQUIRED\"}]"));
+
+        var erro = await Assert.ThrowsAsync<PpidError>(() => c.Cliente.Dossies.CriarAsync(new CriarDossieParametros
+        {
+            ProdutoId = "prd_x",
+            Entradas = new Dictionary<string, object?> { ["cnpj"] = "12.345" },
+        }));
+
+        Assert.Equal(400, erro.Status);
+        Assert.Equal(new[]
+        {
+            new ErroCampo("/inputs/cnpj", "INVALID_FORMAT", "Use só dígitos."),
+            new ErroCampo("/productId", "REQUIRED", null),
+        }, erro.Erros);
+        Assert.False(erro.Erros is ICollection<ErroCampo> { IsReadOnly: false });
+        Assert.DoesNotContain("nao-deve-aparecer", string.Join(";", erro.Erros));
+    }
+
+    [Fact]
+    public async Task PpidError_sem_errors_no_corpo_tem_erros_vazio()
+    {
+        var c = Montar((q, n) => Problema(404, "\"code\":\"NOT_FOUND\""));
+
+        var erro = await Assert.ThrowsAsync<PpidError>(() => c.Cliente.Dossies.ObterAsync("dos_a"));
+
+        Assert.Empty(erro.Erros);
+        Assert.Empty(new PpidError(0, "X", null, null, false).Erros);
+    }
+
     // ---- C17: PDF ----
 
     private static readonly byte[] Pdf = Enumerable.Range(0, 3000).Select(i => (byte)(i * 7 % 256)).Prepend((byte)0x25).ToArray();

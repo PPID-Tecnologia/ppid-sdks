@@ -504,6 +504,37 @@ describe('propagação ao KYC (operação admitida no Core, ainda não no KYC)',
   });
 });
 
+describe('PpidError.erros', () => {
+  it('expõe os erros por campo do problem+json (400)', async () => {
+    const { cliente } = await montar((_c, res) =>
+      problema(res, 400, {
+        code: 'VALIDATION_FAILED',
+        correlationId: 'cor-1',
+        errors: [
+          { pointer: '/inputs/cnpj', code: 'INVALID_FORMAT', detail: 'Use só dígitos.', value: 'nao-deve-aparecer' },
+          { pointer: '/productId', code: 'REQUIRED' },
+        ],
+      }),
+    );
+    const erro = await cliente.dossies.criar({ produtoId: 'prd_x', entradas: { cnpj: '12.345' } }).catch((e: unknown) => e);
+    expect(erro).toBeInstanceOf(PpidError);
+    const e = erro as PpidError;
+    expect(e.status).toBe(400);
+    expect(e.erros).toEqual([
+      { pointer: '/inputs/cnpj', code: 'INVALID_FORMAT', detail: 'Use só dígitos.' },
+      { pointer: '/productId', code: 'REQUIRED', detail: null },
+    ]);
+    expect(Object.isFrozen(e.erros)).toBe(true);
+    expect(JSON.stringify(e.erros)).not.toContain('nao-deve-aparecer');
+  });
+
+  it('sem errors no corpo, erros é vazio', async () => {
+    const { cliente } = await montar((_c, res) => problema(res, 404, { code: 'NOT_FOUND' }));
+    const erro = (await cliente.dossies.obter('dos_a').catch((e: unknown) => e)) as PpidError;
+    expect(erro.erros).toEqual([]);
+  });
+});
+
 describe('relatórios em PDF', () => {
   const PDF = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(200_000, 7), Buffer.from('\n%%EOF')]);
 
