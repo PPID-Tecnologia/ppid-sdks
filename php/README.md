@@ -7,7 +7,7 @@ SDK de **servidor** da PPID para PHP 8.2+. Troca a chave de API por token, renov
 
 ## Requisitos
 
-PHP 8.2 ou superior (testado em 8.2, 8.3 e 8.4), com as extensões `json` e `mbstring`. O SDK é síncrono.
+PHP 8.2 ou superior (testado em 8.2, 8.3 e 8.4), com a extensão `json`. O SDK é síncrono.
 
 ## Instalação
 
@@ -23,7 +23,8 @@ Só a chave é obrigatória. O ambiente (sandbox ou produção) vem do prefixo d
 use Ppid\Sdk\PpidClient;
 use Ppid\Sdk\PpidClientOptions;
 
-$ppid = new PpidClient(new PpidClientOptions(chave: getenv('PPID_CHAVE')));
+// getenv devolve false sem a variável: o (string) faz a chave vazia falhar como CHAVE_INVALIDA, não como TypeError.
+$ppid = new PpidClient(new PpidClientOptions(chave: (string) getenv('PPID_CHAVE')));
 echo $ppid->ambiente(); // "sandbox" | "producao"
 ```
 
@@ -89,7 +90,7 @@ use Ppid\Sdk\WebhookInvalido;
 use Ppid\Sdk\Webhooks;
 
 try {
-    $evento = Webhooks::verificar(file_get_contents('php://input'), getallheaders(), getenv('PPID_WEBHOOK_SEGREDO'));
+    $evento = Webhooks::verificar(file_get_contents('php://input'), getallheaders(), (string) getenv('PPID_WEBHOOK_SEGREDO'));
     // trate o evento (array)
     http_response_code(204);
 } catch (WebhookInvalido) {
@@ -111,7 +112,8 @@ use Ppid\Sdk\PpidClientOptions;
 public function register(): void
 {
     $this->app->singleton(PpidClient::class, fn () => new PpidClient(new PpidClientOptions(
-        chave: config('services.ppid.chave'),
+        // Sem PPID_CHAVE o config() devolve null: o (string) faz a falha ser CHAVE_INVALIDA, não TypeError.
+        chave: (string) config('services.ppid.chave'),
         cache: Cache::store(),
         logger: Log::channel(),
     )));
@@ -132,13 +134,20 @@ PPID_CHAVE=sbx_key_...
 ],
 ```
 
-Em PHP-FPM cada requisição roda num processo que não guarda memória da anterior. Com `Cache::store()` o token é compartilhado entre processos e requisições: a segunda requisição reaproveita o token da primeira, em vez de trocar a chave por um token a cada chamada. A chave do item no cache inclui o `client_id` e o hash SHA-256 da chave de API, então chaves diferentes nunca compartilham token. Se o cache falhar (Redis fora, por exemplo), o SDK segue com a memória e a chamada não falha.
+Em PHP-FPM cada requisição roda num processo que não guarda memória da anterior. Com `Cache::store()` o token é compartilhado entre processos e requisições: a segunda requisição reaproveita o token da primeira, em vez de trocar a chave por um token a cada chamada. A chave do item no cache é `ppid_sdk.token.` seguida de um hash SHA-256 da URL base, do `client_id` e da chave de API, então chaves diferentes (ou a mesma chave contra outra `urlBase`) nunca compartilham token. Se o cache falhar (Redis fora, por exemplo), o SDK segue com a memória e a chamada não falha.
 
 Injete `PpidClient` onde precisar (`public function __construct(private PpidClient $ppid)`).
 
 ## Erros
 
-Toda falha da API ou de transporte vira `PpidError`:
+Erro devolvido pela API, falha de rede ou de tempo, resposta inválida e entrada recusada antes da rede (`CHAVE_INVALIDA`, `IMAGEM_INVALIDA`, `ENTRADAS_INVALIDAS`, `MODO_INVALIDO`) lançam `PpidError`. Fora dele ficam:
+
+- `PpidTempoEsgotado`: o prazo do `aguardar`/`verificar` acabou (abaixo);
+- `WebhookInvalido`: o webhook não passou na verificação;
+- `InvalidArgumentException`: uso inválido das opções, como `timeoutMs <= 0`, `maxRetentativas < 0` ou `prazoMs` negativo;
+- no cliente cru `$ppid->api()`, a `InvalidArgumentException` do Kiota para valor desconhecido (veja abaixo).
+
+Campos do `PpidError`:
 
 | Campo | Conteúdo |
 |---|---|
@@ -158,6 +167,8 @@ try {
     }
 }
 ```
+
+**Valor novo na resposta.** Se a API passar a devolver um valor que esta versão do SDK não conhece num campo de lista fechada (`estado`, `desfecho`, `outcome`, `decisao`…), as fachadas lançam `PpidError` com `code` `RESPOSTA_INVALIDA` (`status` 0): atualize o SDK. Os SDKs TypeScript, Java e Go leem esse campo como nulo e seguem; o PHP não consegue, porque o leitor do Kiota PHP recusa o valor. O cliente cru `$ppid->api()` lança a `InvalidArgumentException` do Kiota nesse caso.
 
 `PpidTempoEsgotado` (com `operacaoId`) indica que o prazo do `aguardar` acabou; a operação continua no servidor. Chave, segredo, token e `uploadToken` nunca aparecem em log, mensagem, exceção, `var_dump` ou `json_encode`.
 

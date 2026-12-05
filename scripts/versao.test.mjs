@@ -47,12 +47,22 @@ test('versão inválida falha sem alterar nada', () => {
   const dir = copia();
   try {
     const antes = Object.values(ARQUIVOS).map((rel) => readFileSync(join(dir, rel), 'utf8'));
-    for (const ruim of ['1.0', 'v1.0.0', '01.0.0', 'abc', '']) {
+    for (const ruim of ['1.0', 'v1.0.0', '01.0.0', 'abc', '', '1.0.0+build.1', '1.2.3-rc.1+abc']) {
       const r = rodar(dir, ruim);
       assert.notEqual(r.status, 0, `aceitou ${JSON.stringify(ruim)}`);
     }
     const depois = Object.values(ARQUIVOS).map((rel) => readFileSync(join(dir, rel), 'utf8'));
     assert.deepEqual(depois, antes);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--conferir recusa metadados de build (go/vX.Y.Z+x não é versão de módulo Go)', () => {
+  const dir = copia();
+  try {
+    assert.equal(rodar(dir, '2.0.0').status, 0);
+    assert.notEqual(rodar(dir, '--conferir', '2.0.0+build.1').status, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

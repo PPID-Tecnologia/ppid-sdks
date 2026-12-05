@@ -62,22 +62,23 @@ O npm não usa segredo: o publish entra por OIDC (`id-token: write`) e sai com *
    ```
    node scripts/versao.mjs 1.0.0
    ```
-   Isso grava em `typescript/package.json`, `java/pom.xml` e `dotnet/src/Ppid.Sdk/Ppid.Sdk.csproj`. Versão inválida (`1.0`, `v1.0.0`) falha sem alterar nada. Para só conferir: `node scripts/versao.mjs --conferir 1.0.0`.
+   Isso grava em `typescript/package.json`, `java/pom.xml` e `dotnet/src/Ppid.Sdk/Ppid.Sdk.csproj`. Versão inválida (`1.0`, `v1.0.0`, `1.0.0+build.1`) falha sem alterar nada; metadados de build (`+…`) são recusados porque `go/v1.0.0+build.1` não é versão de módulo Go. Para só conferir: `node scripts/versao.mjs --conferir 1.0.0`.
+   O script não mexe nos READMEs. Troque à mão o número antigo nos exemplos de instalação: `README.md` (linhas do Java e do Go), `java/README.md` (`<version>`) e `go/README.md` (`go get …@vX.Y.Z`). Confira com `git grep -n "<versão antiga>" -- '*.md'`.
 3. Commit e PR (`chore: versão 1.0.0`), merge em `main`.
 4. (Opcional, recomendado) rodar o workflow **e2e (sandbox)** manualmente.
-5. Tag no commit da `main`:
+5. Tag no commit da `main`, **só com o CI verde nesse commit** (o PHP sai no push da tag, antes de qualquer conferência do `publicar.yml`; veja o passo 6):
    ```
    git tag v1.0.0
    git push origin v1.0.0
    ```
-6. O workflow `publicar.yml` confere se a tag bate com os três arquivos (senão aborta), roda os testes das cinco linguagens e publica npm, NuGet e Maven Central, além de criar e enviar a tag `go/vX.Y.Z` (job `go-tag`). O Packagist atualiza sozinho pela tag `vX.Y.Z` (webhook). Acompanhe na aba *Actions*.
+6. O workflow `publicar.yml` confere se a tag bate com os três arquivos (senão aborta), roda os testes das cinco linguagens e publica npm, NuGet e Maven Central, além de criar e enviar a tag `go/vX.Y.Z` (job `go-tag`). O Packagist atualiza sozinho pela tag `vX.Y.Z` (webhook), **no push da tag, antes do `conferir` e do `testar`**: o portão do workflow não protege o PHP. Por isso a tag só é criada com o CI verde na `main`; defeito descoberto depois disso se corrige com `X.Y.(Z+1)`. Os jobs de publicação (npm, NuGet, Maven e `go-tag`) correm em paralelo, então um lançamento parcial é possível; a recuperação está abaixo. Acompanhe na aba *Actions*.
 7. Conferir nos registros (npm e Packagist levam segundos; Maven Central de alguns minutos a algumas horas; Go: `go list -m github.com/PPID-Tecnologia/ppid-sdks/go@vX.Y.Z`) e criar a *Release* no GitHub com as notas.
 
 ### Recuperação quando um registro falha
 
 Versão publicada é imutável em npm, NuGet, Maven Central, Packagist e no proxy do Go (que guarda o conteúdo da primeira busca): **nunca mova nem reutilize a tag** (nem a `go/vX.Y.Z`) e nunca tente republicar o mesmo número com conteúdo diferente.
 
-- Falha transitória (rede, indisponibilidade do registro, credencial): em *Actions*, abra a execução e use **Re-run failed jobs**. Só os jobs que falharam repetem; o NuGet usa `--skip-duplicate` e o `go-tag` segue sem erro se a `go/vX.Y.Z` já existe no mesmo commit (e falha se existir em outro), então repetir é seguro. Os testes das cinco linguagens rodam antes de qualquer publicação (job `testar`), de modo que o que sobra de falha é externo.
+- Falha transitória (rede, indisponibilidade do registro, credencial): em *Actions*, abra a execução e use **Re-run failed jobs**. Só os jobs que falharam repetem; o NuGet usa `--skip-duplicate` e o `go-tag` segue sem erro se a `go/vX.Y.Z` já existe no mesmo commit (e falha se existir em outro), então repetir é seguro. Os testes das cinco linguagens rodam antes de qualquer publicação feita pelo workflow (job `testar`), de modo que o que sobra de falha é externo; a exceção é o PHP, que o Packagist já leu no push da tag.
 - Defeito no código descoberto depois de um registro já ter publicado: a correção sai como `X.Y.(Z+1)` com nova tag; o que ficou faltando na versão anterior se publica pelo caminho manual abaixo, a partir da tag antiga.
 
 ### Primeiro lançamento (primeira tag, por exemplo `v0.1.0`)
