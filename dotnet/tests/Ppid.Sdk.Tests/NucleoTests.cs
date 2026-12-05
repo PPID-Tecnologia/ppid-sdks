@@ -574,10 +574,14 @@ public sealed class NucleoTests : IAsyncLifetime
     public async Task C20_ServidorQueAceitaENaoRespondeComTimeout200RepeteETerminaComPpidErrorDeTempoEmMenosDe4s()
     {
         var relogio = new RelogioFalso(); // as esperas do backoff não são o que se mede aqui
+        // As tentativas são contadas no lado do cliente: com timeout de 200 ms, a última requisição pode ser
+        // cancelada antes de o servidor de teste registrá-la (runner carregado), e a contagem no servidor oscila.
+        using var contador = new ContadorDeEnvios("/v1/dossies");
         var c = Montar((_, _) => SemResposta(), o =>
         {
             o.Relogio = relogio;
             o.Timeout = TimeSpan.FromMilliseconds(200);
+            o.HandlerHttp = contador;
         });
         var cronometro = Stopwatch.StartNew();
         var erro = await Falha(() => c.Listar());
@@ -586,7 +590,24 @@ public sealed class NucleoTests : IAsyncLifetime
         Assert.Equal(0, erro.Status);
         Assert.True(erro.Retryable);
         Assert.NotNull(erro.InnerException);
-        Assert.Equal(4, c.Dossies.Count);
+        Assert.Equal(4, contador.Envios);
+    }
+
+    /// <summary>Transporte que conta os envios para um caminho antes de repassá-los à rede.</summary>
+    private sealed class ContadorDeEnvios(string caminho) : DelegatingHandler(new SocketsHttpHandler())
+    {
+        private int _envios;
+
+        public int Envios => Volatile.Read(ref _envios);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage requisicao, CancellationToken ct)
+        {
+            if (requisicao.RequestUri?.AbsolutePath == caminho)
+            {
+                Interlocked.Increment(ref _envios);
+            }
+            return base.SendAsync(requisicao, ct);
+        }
     }
 
     // ---- cancelamento e prazo por tentativa ----
