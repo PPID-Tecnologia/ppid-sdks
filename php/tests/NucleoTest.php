@@ -529,9 +529,9 @@ final class NucleoTest extends TestCase
         self::assertCount(3, $srv->chamadas());
     }
 
-    // ---- exceções alheias ao transporte e expires_in ----
+    // ---- exceÃ§Ãµes alheias ao transporte e expires_in ----
 
-    /** @param callable(RequestInterface): ?\GuzzleHttp\Psr7\Response $aoReceber devolve resposta ou lança */
+    /** @param callable(RequestInterface): ?\GuzzleHttp\Psr7\Response $aoReceber devolve resposta ou lanÃ§a */
     private function clienteComHandler(callable $aoReceber, array $chave): PpidClient
     {
         $handler = static function (RequestInterface $r, array $o) use ($aoReceber) {
@@ -557,7 +557,7 @@ final class NucleoTest extends TestCase
         }, $chave);
         try {
             self::listar($cliente);
-            self::fail('Era esperada uma exceção');
+            self::fail('Era esperada uma exceÃ§Ã£o');
         } catch (\Throwable $erro) {
             self::assertInstanceOf(\InvalidArgumentException::class, $erro);
             self::semSegredos($erro, $chave);
@@ -576,7 +576,7 @@ final class NucleoTest extends TestCase
         }, $chave);
         try {
             self::listar($cliente);
-            self::fail('Era esperada uma exceção');
+            self::fail('Era esperada uma exceÃ§Ã£o');
         } catch (\Throwable $erro) {
             self::assertInstanceOf(\InvalidArgumentException::class, $erro);
             self::semSegredos($erro, $chave, 'tok-secreto-9');
