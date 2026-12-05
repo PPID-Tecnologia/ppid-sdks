@@ -27,7 +27,8 @@
         }
     },
     "scripts": {
-        "test": "phpunit -c php/phpunit.xml"
+        "test": "phpunit -c php/phpunit.xml",
+        "test:e2e": "phpunit -c php/phpunit-e2e.xml"
     },
     "config": {
         "sort-packages": true
