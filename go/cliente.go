@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/PPID-Tecnologia/ppid-sdks/go/gerado"
+	abs "github.com/microsoft/kiota-abstractions-go"
 	"github.com/microsoft/kiota-abstractions-go/authentication"
 	bundle "github.com/microsoft/kiota-bundle-go"
 	nethttp "github.com/microsoft/kiota-http-go"
@@ -25,14 +26,24 @@ type nucleo struct {
 	// http é o cliente com a cadeia completa (erro, inspeção de cabeçalhos, idempotência, retentativa, token);
 	// usado pelo Kiota e nas chamadas cruas (ex.: PDFs em stream).
 	http *http.Client
+	// adaptador é o do Kiota (mesma cadeia), para enviar um corpo montado à mão (entradas do dossiê).
+	adaptador abs.RequestAdapter
 }
 
 // Cliente da API da PPID: recebe só a chave; troca por token de 60 s, repete com segurança, põe Idempotency-Key e
 // devolve *Error (a partir do problem+json) também nas chamadas cruas por API(). Seguro para uso concorrente.
+//
+// As fachadas (Dossies, Facematch, LivenessPassiva, Liveness) devolvem os erros sem embrulho: *Error, *TempoEsgotado
+// ou, no cancelamento e no prazo do ctx do chamador, o próprio ctx.Err(). Veja a documentação do pacote.
 type Cliente struct {
 	ambiente string
 	api      *gerado.PpidApi
 	interno  *nucleo
+
+	dossies         *Dossies
+	facematch       *Facematch
+	livenessPassiva *LivenessPassiva
+	liveness        *Liveness
 }
 
 // Novo cria o cliente. Chave malformada ⇒ *Error CHAVE_INVALIDA, sem rede e sem a chave na mensagem.
@@ -93,13 +104,31 @@ func Novo(opcoes Opcoes) (*Cliente, error) {
 		return nil, err
 	}
 	adaptador.SetBaseUrl(urlBase)
-	return &Cliente{
+	c := &Cliente{
 		ambiente: lida.ambiente,
 		api:      gerado.NewPpidApi(adaptador),
 		interno: &nucleo{urlBase: urlBase, timeout: timeout, maxRetentativas: maxRetentativas, relogio: relogio,
-			logger: logger, provedor: provedor, http: cliente},
-	}, nil
+			logger: logger, provedor: provedor, http: cliente, adaptador: adaptador},
+	}
+	// Fachadas criadas uma vez: o registro de ids recentes e as expirações das sessões vivem nelas.
+	c.dossies = &Dossies{api: c.api, n: c.interno}
+	c.facematch = &Facematch{api: c.api, n: c.interno, recentes: novosIDsRecentes(relogio)}
+	c.livenessPassiva = &LivenessPassiva{api: c.api, n: c.interno, recentes: novosIDsRecentes(relogio)}
+	c.liveness = &Liveness{api: c.api, n: c.interno, recentes: novosIDsRecentes(relogio), expiracoes: map[string]time.Time{}}
+	return c, nil
 }
+
+// Dossies dá acesso aos dossiês: criar, aguardar o desfecho, ler o resultado e cancelar.
+func (c *Cliente) Dossies() *Dossies { return c.dossies }
+
+// Facematch dá acesso ao FaceMatch: documento contra selfie (ou contra uma Liveness aprovada).
+func (c *Cliente) Facematch() *Facematch { return c.facematch }
+
+// LivenessPassiva dá acesso à liveness passiva: uma foto, um desfecho.
+func (c *Cliente) LivenessPassiva() *LivenessPassiva { return c.livenessPassiva }
+
+// Liveness dá acesso à liveness ativa: abrir a sessão de captura e ler o resultado.
+func (c *Cliente) Liveness() *Liveness { return c.liveness }
 
 // Ambiente é "sandbox" ou "producao", conforme a chave.
 func (c *Cliente) Ambiente() string { return c.ambiente }

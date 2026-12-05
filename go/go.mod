@@ -11,6 +11,7 @@ require (
 	github.com/microsoft/kiota-serialization-json-go v1.1.5
 	github.com/microsoft/kiota-serialization-multipart-go v1.1.5
 	github.com/microsoft/kiota-serialization-text-go v1.1.7
+	github.com/standard-webhooks/standard-webhooks/libraries v1.4.1
 )
 
 require (
