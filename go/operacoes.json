@@ -1,0 +1,25 @@
+{
+  "idempotentes": [
+    "POST /v1/documentos",
+    "POST /v1/documentoscopia",
+    "POST /v1/dossies",
+    "POST /v1/facematch",
+    "POST /v1/kyc/casos",
+    "POST /v1/kyc/casos/{id}/reabrir",
+    "POST /v1/kyc/processos",
+    "POST /v1/kyc/processos/{id}/cancelar",
+    "POST /v1/kyc/processos/{id}/posicoes/{kpo}/sessoes",
+    "POST /v1/liveness-passiva",
+    "POST /v1/liveness/sessoes"
+  ],
+  "envio": [
+    "POST /v1/documentos/{id}/imagens",
+    "POST /v1/documentoscopia/{id}/imagens",
+    "POST /v1/facematch/{id}/imagens",
+    "POST /v1/liveness-passiva/{id}/imagem"
+  ],
+  "repeticaoSegura": [
+    "POST /v1/dossies/{dossierId}/cancel",
+    "POST /v1/liveness-passiva/{id}/imagem"
+  ]
+}

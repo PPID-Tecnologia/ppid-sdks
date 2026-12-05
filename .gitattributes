@@ -1,1 +1,14 @@
 * text=auto eol=lf
+
+# Pacote Composer (Packagist) e módulo Go (proxy) saem do git archive: só php/, go/, composer.json, LICENSE e README.md.
+/java export-ignore
+/typescript export-ignore
+/dotnet export-ignore
+/exemplos export-ignore
+/scripts export-ignore
+/contrato export-ignore
+/.github export-ignore
+/.superpowers export-ignore
+/RELEASING.md export-ignore
+/.gitignore export-ignore
+/.gitattributes export-ignore

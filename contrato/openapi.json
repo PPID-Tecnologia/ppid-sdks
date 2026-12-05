@@ -2351,7 +2351,8 @@
               "imagens_divergentes",
               "multiplos_documentos",
               "falha_tecnica",
-              "expirada"
+              "expirada",
+              null
             ],
             "nullable": true,
             "type": "string"
@@ -2379,7 +2380,8 @@
               "foco",
               "reflexo",
               "resolucao",
-              "corte"
+              "corte",
+              null
             ],
             "nullable": true,
             "type": "string"
@@ -2446,7 +2448,8 @@
               "cin",
               "rg",
               "certidao_nascimento",
-              "rnm"
+              "rnm",
+              null
             ],
             "nullable": true,
             "type": "string"

@@ -10,3 +10,8 @@ nupkg/
 # variáveis locais (chaves)
 .env
 .env.*
+
+# PHP (biblioteca: sem composer.lock versionado)
+/vendor/
+/composer.lock
+.phpunit.cache/
