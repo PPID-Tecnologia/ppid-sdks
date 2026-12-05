@@ -656,11 +656,12 @@ final class NucleoTest extends TestCase
         $cache = new ArrayCache();
         [, $chave, $cliente] = $this->montar(self::LISTA + ['POST /v1/oauth/token' => [Servidor::token(60)]], ['cache' => $cache]);
         self::listar($cliente);
-        $esperada = 'ppid-sdk.token.' . substr(hash('sha256', "{$chave['clientId']}:{$chave['chave']}"), 0, 40);
+        $esperada = 'ppid_sdk.token.' . substr(hash('sha256', "{$chave['clientId']}:{$chave['chave']}"), 0, 40);
         self::assertSame([$esperada], $cache->chaves());
         self::assertLessThanOrEqual(64, strlen($esperada));
-        self::assertMatchesRegularExpression('/^ppid-sdk.token.[0-9a-f]{40}$/', $esperada);
+        self::assertMatchesRegularExpression('/^ppid_sdk.token.[0-9a-f]{40}$/', $esperada);
         self::assertStringNotContainsString($chave['clientId'], $esperada);
+        self::assertMatchesRegularExpression('/^[A-Za-z0-9_.]+$/', $esperada);
         self::assertSame(50, $cache->ttls[$esperada]);
     }
 

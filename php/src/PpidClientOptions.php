@@ -23,7 +23,7 @@ final class PpidClientOptions implements \JsonSerializable
      * @param int $timeoutMs Tempo máximo de cada tentativa, em ms. Padrão 30000; precisa ser maior que zero.
      * @param int $maxRetentativas Retentativas além da primeira tentativa. Padrão 3 (4 tentativas); não pode ser negativo.
      * @param CacheInterface|null $cache Cache PSR-16 do token, compartilhável entre processos (ex.: Redis do Laravel).
-     *        Item `ppid-sdk.token.<40 hex do SHA-256 de id:chave>`, TTL `expires_in − 10 s`. Falha do cache não derruba a chamada.
+     *        Item `ppid_sdk.token.<40 hex do SHA-256 de id:chave>`, TTL `expires_in − 10 s`. Falha do cache não derruba a chamada.
      * @param LoggerInterface|null $logger Logger PSR-3; nunca recebe chave, segredo nem token.
      * @param Relogio|null $relogio Relógio injetável (testes). Padrão: o relógio do sistema.
      * @param ClientInterface|null $http Cliente Guzzle de transporte (proxy, CA própria, mTLS), usado na troca de token
