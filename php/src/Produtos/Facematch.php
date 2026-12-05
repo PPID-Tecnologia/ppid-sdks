@@ -63,8 +63,9 @@ final class Facematch implements \JsonSerializable
         }
 
         $facematch = $this->api->v1()->facematch();
+        $configAbertura = new FacematchRequestBuilderPostRequestConfiguration(Comum::cabecalhosCriacao($chaveIdempotencia, $cenarioSandbox));
         $operacao = Comum::exigir(
-            $facematch->post($abrir, new FacematchRequestBuilderPostRequestConfiguration(Comum::cabecalhosCriacao($chaveIdempotencia, $cenarioSandbox)))->wait(),
+            Comum::esperar(static fn () => $facematch->post($abrir, $configAbertura)->wait(), 'a abertura do FaceMatch'),
             'a abertura do FaceMatch',
         );
         $id = Comum::exigirId($operacao->getId(), 'a abertura do FaceMatch');
@@ -74,7 +75,10 @@ final class Facematch implements \JsonSerializable
         $imagensDe = $facematch->byId($id)->imagens();
         // O uploadToken vive só nesta closure; nunca vai para log nem para erro.
         $enviarUmaVez = (static function (string $uploadToken) use ($imagensDe, $imagens): \Closure {
-            return static fn () => $imagensDe->post($imagens, new ImagensRequestBuilderPostRequestConfiguration(['Authorization' => "Bearer $uploadToken"]))->wait();
+            return static fn () => Comum::esperar(
+                static fn () => $imagensDe->post($imagens, new ImagensRequestBuilderPostRequestConfiguration(['Authorization' => "Bearer $uploadToken"]))->wait(),
+                'o envio das imagens do FaceMatch',
+            );
         })(Comum::exigirId($operacao->getUploadToken(), 'a abertura do FaceMatch'));
         unset($operacao);
         // 409 OPERATION_NOT_READY: a operação ainda não chegou ao KYC e o envio não foi aceito; repete até o prazo (no
@@ -112,7 +116,7 @@ final class Facematch implements \JsonSerializable
     {
         $item = $this->api->v1()->facematch()->byId($id);
         return Comum::exigir(
-            Aguardar::lerDurantePropagacao(static fn () => $item->get()->wait(), $this->recentes, $id, $this->interno->relogio),
+            Aguardar::lerDurantePropagacao(static fn () => Comum::esperar(static fn () => $item->get()->wait(), 'a leitura do FaceMatch'), $this->recentes, $id, $this->interno->relogio),
             'a leitura do FaceMatch',
         );
     }
@@ -128,7 +132,7 @@ final class Facematch implements \JsonSerializable
     {
         $item = $this->api->v1()->facematch()->byId($id);
         return Aguardar::executar(
-            static fn (array $opcoes) => $item->get(new FacematchItemRequestBuilderGetRequestConfiguration(null, $opcoes))->wait(),
+            static fn (array $opcoes) => Comum::esperar(static fn () => $item->get(new FacematchItemRequestBuilderGetRequestConfiguration(null, $opcoes))->wait(), 'a leitura do FaceMatch'),
             static fn (FacematchResultDto $resultado) => $resultado->getEstado()?->value() === 'concluida',
             $prazoMs ?? self::PRAZO_FACEMATCH_MS,
             $id,

@@ -12,6 +12,7 @@ use Ppid\Sdk\PpidClient;
 use Ppid\Sdk\PpidClientOptions;
 use Ppid\Sdk\PpidError;
 use Ppid\Sdk\PpidTempoEsgotado;
+use Ppid\Sdk\Produtos\Aguardar;
 use Ppid\Sdk\Produtos\IdsRecentes;
 use Ppid\Sdk\Produtos\Imagem;
 use Ppid\Sdk\Testes\Ensaio\Chaves;
@@ -807,6 +808,115 @@ final class ProdutosTest extends TestCase
         $erro = self::ppidError(fn () => $cliente->facematch()->relatorioPdf('fcm_x'));
         self::assertSame(404, $erro->status);
         self::assertSame('NOT_FOUND', $erro->code);
+    }
+
+    // ---- resposta com valor que o SDK não conhece ----
+
+    /** Liga os argumentos no rastro (padrão do PHP sem `php.ini`) enquanto `$fn` roda: prova que o SDK os limpa. */
+    private static function comArgumentosNoRastro(callable $fn): mixed
+    {
+        $antes = ini_set('zend.exception_ignore_args', '0');
+        try {
+            return $fn();
+        } finally {
+            ini_set('zend.exception_ignore_args', $antes === false ? '1' : $antes);
+        }
+    }
+
+    /** `print_r` e `var_dump` da exceção, juntos. */
+    private static function despejo(\Throwable $erro): string
+    {
+        ob_start();
+        var_dump($erro);
+        return print_r($erro, true) . "\n" . (string) ob_get_clean();
+    }
+
+    private static function respostaInvalida(\Throwable $erro, string $valorNovo): void
+    {
+        self::assertInstanceOf(PpidError::class, $erro, (string) $erro);
+        self::assertSame('RESPOSTA_INVALIDA', $erro->code);
+        self::assertSame(0, $erro->status);
+        self::assertFalse($erro->retryable);
+        self::assertStringContainsString('atualize o SDK', (string) $erro->detail);
+        self::assertStringNotContainsString($valorNovo, $erro->getMessage());
+    }
+
+    #[Test]
+    public function estado_desconhecido_na_liveness_ativa_vira_PpidError_RESPOSTA_INVALIDA_no_obter_e_no_aguardar(): void
+    {
+        [, , $cliente] = $this->montar(['GET /v1/liveness/sessoes/lvs_x' => [Servidor::json(200, self::sessao('estado_novo'))]], ['relogio' => new RelogioFalso()]);
+        self::respostaInvalida(self::erro(fn () => $cliente->liveness()->obter('lvs_x')), 'estado_novo');
+        self::respostaInvalida(self::erro(fn () => $cliente->liveness()->aguardar('lvs_x', 5_000)), 'estado_novo');
+    }
+
+    #[Test]
+    public function valor_desconhecido_no_FaceMatch_e_no_dossie_vira_PpidError_RESPOSTA_INVALIDA(): void
+    {
+        [, , $cliente] = $this->montar([
+            'GET /v1/facematch/fcm_x' => [Servidor::json(200, ['decisao' => 'decisao_nova'] + self::facematch('concluida'))],
+            'GET /v1/dossies/dos_a' => [Servidor::json(200, self::dossie('settled', 'outcome_novo'))],
+        ], ['relogio' => new RelogioFalso()]);
+        self::respostaInvalida(self::erro(fn () => $cliente->facematch()->aguardar('fcm_x')), 'decisao_nova');
+        self::respostaInvalida(self::erro(fn () => $cliente->dossies()->obter('dos_a')), 'outcome_novo');
+    }
+
+    #[Test]
+    public function estado_desconhecido_na_resposta_do_envio_da_passiva_vira_RESPOSTA_INVALIDA_sem_o_uploadToken_no_rastro(): void
+    {
+        $segredo = 'upl-segredo-passiva-7f3a9c';
+        [, , $cliente] = $this->montar([
+            'POST /v1/liveness-passiva' => [Servidor::json(201, ['uploadToken' => $segredo] + self::OPERACAO_PASSIVA)],
+            'POST /v1/liveness-passiva/lvp_x/imagem' => [Servidor::json(200, ['id' => 'lvp_x', 'estado' => 'estado_novo'])],
+        ], ['relogio' => new RelogioFalso()]);
+        $erro = self::comArgumentosNoRastro(fn () => self::erro(fn () => $cliente->livenessPassiva()->verificar(imagem: Imagem::deBytes(self::IMAGEM))));
+        self::respostaInvalida($erro, 'estado_novo');
+        self::assertStringNotContainsString($segredo, self::despejo($erro));
+    }
+
+    #[Test]
+    public function repeticao_durante_a_propagacao_relanca_o_erro_sem_os_argumentos_no_rastro(): void
+    {
+        $segredo = 'upl-segredo-repeticao-41b2';
+        $erro = self::comArgumentosNoRastro(fn () => self::erro(fn () => Aguardar::repetirDurantePropagacao(
+            (static function (string $token): \Closure {
+                return static fn () => throw new \RuntimeException('falha ' . strlen($token));
+            })($segredo),
+            static fn (\Throwable $e) => false,
+            0,
+            new RelogioFalso(),
+        )));
+        self::assertInstanceOf(\RuntimeException::class, $erro);
+        self::assertStringNotContainsString($segredo, self::despejo($erro));
+        $repetido = self::comArgumentosNoRastro(fn () => self::erro(fn () => Aguardar::repetirDurantePropagacao(
+            (static function (string $token): \Closure {
+                return static fn () => throw new \RuntimeException('falha ' . strlen($token));
+            })($segredo),
+            static fn (\Throwable $e) => true,
+            0,
+            new RelogioFalso(),
+        )));
+        self::assertStringNotContainsString($segredo, self::despejo($repetido));
+    }
+
+    #[Test]
+    public function modo_invalido_na_passiva_da_PpidError_MODO_INVALIDO_antes_de_qualquer_chamada(): void
+    {
+        [$srv, , $cliente] = $this->montar([]);
+        foreach (['turbo', 'sincrono,assincrono'] as $modo) {
+            $erro = self::ppidError(fn () => $cliente->livenessPassiva()->verificar(imagem: Imagem::deBytes(self::IMAGEM), modo: $modo));
+            self::assertSame('MODO_INVALIDO', $erro->code);
+            self::assertSame('Modo inválido', $erro->title);
+            self::assertSame('O modo da liveness passiva deve ser sincrono ou assincrono.', $erro->detail);
+        }
+        self::assertCount(0, $srv->chamadas());
+    }
+
+    #[Test]
+    public function imagem_invalida_aponta_Imagem_deBytes_para_bytes_crus(): void
+    {
+        $erro = self::ppidError(fn () => Imagem::deBase64(self::IMAGEM, 'documento'));
+        self::assertSame('IMAGEM_INVALIDA', $erro->code);
+        self::assertStringContainsString('Imagem::deBytes()', (string) $erro->detail);
     }
 
     // ---- segredos ----

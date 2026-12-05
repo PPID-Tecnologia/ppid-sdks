@@ -119,7 +119,10 @@ final class PpidClient implements \JsonSerializable
         return $this->ambiente;
     }
 
-    /** Cliente Kiota gerado, já com token, idempotência e retentativa. */
+    /**
+     * Cliente Kiota gerado, já com token, idempotência e retentativa. Diferente das fachadas, um valor de enum que esta
+     * versão do SDK não conhece na resposta sai como a `InvalidArgumentException` do Kiota, não como `PpidError`.
+     */
     public function api(): PpidApi
     {
         return $this->api;

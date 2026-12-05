@@ -6,6 +6,7 @@ namespace Ppid\Sdk\Produtos;
 
 use Ppid\Sdk\Nucleo\NucleoInterno;
 use Ppid\Sdk\PpidError;
+use Ppid\Sdk\RastroSemArgumentos;
 use Psr\Http\Message\StreamInterface;
 
 /**
@@ -33,6 +34,31 @@ final class Comum
             $cabecalhos['X-Sandbox-Scenario'] = $cenarioSandbox;
         }
         return $cabecalhos;
+    }
+
+    /**
+     * Faz a chamada pela API Kiota e devolve a resposta já lida. A leitura da resposta é do Kiota, que lança
+     * `InvalidArgumentException` (ou `TypeError`) quando um campo vem com um valor que esta versão do SDK não conhece,
+     * como um `estado` novo: isso vira {@see PpidError} `RESPOSTA_INVALIDA`, sem o valor, sem o corpo e sem a exceção
+     * original encadeada. Qualquer outra exceção que não seja do SDK sobe como veio, mas sem os argumentos no rastro
+     * (as closures daqui guardam o `uploadToken`).
+     *
+     * @template T
+     * @param callable(): T $chamada
+     * @return T
+     */
+    public static function esperar(callable $chamada, string $operacao): mixed
+    {
+        try {
+            return $chamada();
+        } catch (PpidError $erro) {
+            throw $erro;
+        } catch (\InvalidArgumentException | \TypeError) {
+            throw new PpidError(0, 'RESPOSTA_INVALIDA', 'Resposta inválida', "A resposta da API em $operacao tem um valor que esta versão do SDK não conhece; atualize o SDK.", false);
+        } catch (\Throwable $erro) {
+            RastroSemArgumentos::limpar($erro);
+            throw $erro;
+        }
     }
 
     /**

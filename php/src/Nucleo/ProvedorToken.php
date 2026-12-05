@@ -18,7 +18,7 @@ use Psr\SimpleCache\CacheInterface;
  * Segredos (o cabeçalho Basic e o token em memória) ficam em `\SensitiveParameterValue`: não aparecem em `var_dump`,
  * `print_r`, `var_export` nem `json_encode`, e o objeto não é serializável.
  *
- * Cache: chave do item `ppid_sdk.token.<40 primeiros hex do SHA-256 de "apk_<id>:<chave de API>">` (55 caracteres, dentro do limite de 64 do PSR-16), valor `['token' => …, 'expiraEm' => ms]`,
+ * Cache: chave do item `ppid_sdk.token.<40 primeiros hex do SHA-256 de "<urlBase>|apk_<id>:<chave de API>">` (55 caracteres, dentro do limite de 64 do PSR-16), valor `['token' => …, 'expiraEm' => ms]`,
  * TTL `expires_in − 10 s`. Falha do cache (exceção de qualquer tipo) ⇒ aviso no log, sem dados sensíveis, e segue com
  * a memória.
  */
@@ -49,7 +49,8 @@ final class ProvedorToken
         private readonly ?CacheInterface $cache = null,
     ) {
         $this->basic = new \SensitiveParameterValue('Basic ' . base64_encode("$clientId:$chave"));
-        $this->chaveCache = 'ppid_sdk.token.' . substr(hash('sha256', "$clientId:$chave"), 0, 40);
+        // A URL base entra no hash: a mesma chave contra outra URL (outro ambiente, proxy) nunca reaproveita o token.
+        $this->chaveCache = 'ppid_sdk.token.' . substr(hash('sha256', "$urlBase|$clientId:$chave"), 0, 40);
     }
 
     /** Token válido (da memória, do cache ou de uma troca nova). */

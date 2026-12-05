@@ -10,6 +10,7 @@ use Ppid\Sdk\Nucleo\Relogio;
 use Ppid\Sdk\Nucleo\RetryAfter;
 use Ppid\Sdk\PpidError;
 use Ppid\Sdk\PpidTempoEsgotado;
+use Ppid\Sdk\RastroSemArgumentos;
 
 /**
  * Esperas das fachadas: o laço dos `aguardar` e a espera pela propagação da operação do Core ao KYC.
@@ -128,11 +129,14 @@ final class Aguardar
             try {
                 return $fn();
             } catch (\Throwable $erro) {
+                // O rastro levaria o `$fn` (closure com o uploadToken) como argumento: sai sem os argumentos.
                 if (!$repetir($erro)) {
+                    RastroSemArgumentos::limpar($erro);
                     throw $erro;
                 }
                 $restante = $limite - $relogio->agora();
                 if ($restante <= 0) {
+                    RastroSemArgumentos::limpar($erro);
                     throw $erro;
                 }
                 $relogio->dormir(min(self::esperaPropagacao($n), $restante));

@@ -41,7 +41,8 @@ final class LivenessPassiva implements \JsonSerializable
      * @param int|null $prazoMs Prazo da espera pelo resultado, em ms. Padrão 60000 (60 s). A espera pela operação
      *        chegar ao KYC no envio da imagem dura o menor entre este prazo e 15 s.
      * @throws PpidTempoEsgotado
-     * @throws PpidError `IMAGEM_INVALIDA` antes de qualquer chamada; ou o erro da API
+     * @throws PpidError `IMAGEM_INVALIDA` ou `MODO_INVALIDO` antes de qualquer chamada; `RESPOSTA_INVALIDA` se a resposta
+     *         trouxer um valor que esta versão do SDK não conhece; ou o erro da API
      */
     public function verificar(
         Imagem|string $imagem,
@@ -53,12 +54,17 @@ final class LivenessPassiva implements \JsonSerializable
         $envio = new LivenessPassivaEnvioDto();
         $envio->setImagem(Utils::streamFor(Imagem::de($imagem, 'imagem')->base64()));
         if ($modo !== null) {
+            // Conferido aqui, antes da rede: o enum do Kiota aceitaria também combinações como `sincrono,assincrono`.
+            if (!in_array($modo, [LivenessPassivaEnvioDto_modo::SINCRONO, LivenessPassivaEnvioDto_modo::ASSINCRONO], true)) {
+                throw new PpidError(0, 'MODO_INVALIDO', 'Modo inválido', 'O modo da liveness passiva deve ser sincrono ou assincrono.', false);
+            }
             $envio->setModo(new LivenessPassivaEnvioDto_modo($modo));
         }
 
         $passiva = $this->api->v1()->livenessPassiva();
+        $configAbertura = new LivenessPassivaRequestBuilderPostRequestConfiguration(Comum::cabecalhosCriacao($chaveIdempotencia, $cenarioSandbox));
         $operacao = Comum::exigir(
-            $passiva->post(new OpenLivenessPassivaDto(), new LivenessPassivaRequestBuilderPostRequestConfiguration(Comum::cabecalhosCriacao($chaveIdempotencia, $cenarioSandbox)))->wait(),
+            Comum::esperar(static fn () => $passiva->post(new OpenLivenessPassivaDto(), $configAbertura)->wait(), 'a abertura da liveness passiva'),
             'a abertura da liveness passiva',
         );
         $id = Comum::exigirId($operacao->getId(), 'a abertura da liveness passiva');
@@ -68,7 +74,10 @@ final class LivenessPassiva implements \JsonSerializable
         $imagemDe = $passiva->byId($id)->imagem();
         // O uploadToken vive só nesta closure; nunca vai para log nem para erro.
         $enviar = (static function (string $uploadToken) use ($imagemDe, $envio): \Closure {
-            return static fn () => $imagemDe->post($envio, new ImagemRequestBuilderPostRequestConfiguration(['Authorization' => "Bearer $uploadToken"]))->wait();
+            return static fn () => Comum::esperar(
+                static fn () => $imagemDe->post($envio, new ImagemRequestBuilderPostRequestConfiguration(['Authorization' => "Bearer $uploadToken"]))->wait(),
+                'o envio da imagem da liveness passiva',
+            );
         })(Comum::exigirId($operacao->getUploadToken(), 'a abertura da liveness passiva'));
         unset($operacao);
         // Esta rota está na lista de repetição segura: o núcleo repete sozinho se a resposta se perder. 409
@@ -86,7 +95,7 @@ final class LivenessPassiva implements \JsonSerializable
     {
         $item = $this->api->v1()->livenessPassiva()->byId($id);
         return Comum::exigir(
-            Aguardar::lerDurantePropagacao(static fn () => $item->get()->wait(), $this->recentes, $id, $this->interno->relogio),
+            Aguardar::lerDurantePropagacao(static fn () => Comum::esperar(static fn () => $item->get()->wait(), 'a leitura da liveness passiva'), $this->recentes, $id, $this->interno->relogio),
             'a leitura da liveness passiva',
         );
     }
@@ -102,7 +111,7 @@ final class LivenessPassiva implements \JsonSerializable
     {
         $item = $this->api->v1()->livenessPassiva()->byId($id);
         return Aguardar::executar(
-            static fn (array $opcoes) => $item->get(new LivenessPassivaItemRequestBuilderGetRequestConfiguration(null, $opcoes))->wait(),
+            static fn (array $opcoes) => Comum::esperar(static fn () => $item->get(new LivenessPassivaItemRequestBuilderGetRequestConfiguration(null, $opcoes))->wait(), 'a leitura da liveness passiva'),
             static fn (LivenessPassivaResultadoDto $resultado) => $resultado->getEstado()?->value() === 'concluida',
             $prazoMs ?? self::PRAZO_LIVENESS_PASSIVA_MS,
             $id,

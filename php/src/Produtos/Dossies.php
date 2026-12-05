@@ -50,7 +50,7 @@ final class Dossies implements \JsonSerializable
         $requisicao = $this->api->v1()->dossies()->toPostRequestInformation($base, $config);
         $requisicao->setStreamContent(Utils::streamFor($json), 'application/json');
         return Comum::exigir(
-            $this->adaptador->sendAsync($requisicao, [DossierDto::class, 'createFromDiscriminatorValue'])->wait(),
+            Comum::esperar(fn () => $this->adaptador->sendAsync($requisicao, [DossierDto::class, 'createFromDiscriminatorValue'])->wait(), 'a criação do dossiê'),
             'a criação do dossiê',
         );
     }
@@ -58,7 +58,7 @@ final class Dossies implements \JsonSerializable
     /** @throws PpidError */
     public function obter(string $id): DossierDto
     {
-        return Comum::exigir($this->api->v1()->dossies()->byDossierId($id)->get()->wait(), 'a leitura do dossiê');
+        return Comum::exigir(Comum::esperar(fn () => $this->api->v1()->dossies()->byDossierId($id)->get()->wait(), 'a leitura do dossiê'), 'a leitura do dossiê');
     }
 
     /**
@@ -72,7 +72,7 @@ final class Dossies implements \JsonSerializable
     {
         $item = $this->api->v1()->dossies()->byDossierId($id);
         return Aguardar::executar(
-            fn (array $opcoes) => $item->get(new WithDossierItemRequestBuilderGetRequestConfiguration(null, $opcoes))->wait(),
+            static fn (array $opcoes) => Comum::esperar(static fn () => $item->get(new WithDossierItemRequestBuilderGetRequestConfiguration(null, $opcoes))->wait(), 'a leitura do dossiê'),
             fn (DossierDto $dossie) => $dossie->getOutcome() !== null,
             $prazoMs ?? self::PRAZO_DOSSIE_MS,
             $id,
@@ -88,7 +88,7 @@ final class Dossies implements \JsonSerializable
      */
     public function resultado(string $id): DossierResultDto
     {
-        return Comum::exigir($this->api->v1()->dossieResultados()->byDos($id)->get()->wait(), 'o resultado do dossiê');
+        return Comum::exigir(Comum::esperar(fn () => $this->api->v1()->dossieResultados()->byDos($id)->get()->wait(), 'o resultado do dossiê'), 'o resultado do dossiê');
     }
 
     /**
@@ -113,7 +113,7 @@ final class Dossies implements \JsonSerializable
      */
     public function cancelar(string $id): DossierDto
     {
-        return Comum::exigir($this->api->v1()->dossies()->byDossierId($id)->cancel()->post()->wait(), 'o cancelamento do dossiê');
+        return Comum::exigir(Comum::esperar(fn () => $this->api->v1()->dossies()->byDossierId($id)->cancel()->post()->wait(), 'o cancelamento do dossiê'), 'o cancelamento do dossiê');
     }
 
     /**

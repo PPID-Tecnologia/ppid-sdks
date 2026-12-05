@@ -35,15 +35,15 @@ final class Imagem
     {
         $limpo = (string) preg_replace('/\s+/', '', (string) preg_replace('/^data:[^,]*;base64,/i', '', $texto, 1));
         if ($limpo === '' || preg_match('/^[A-Za-z0-9+\/_-]+={0,2}$/D', $limpo) !== 1) {
-            throw self::invalida($campo, 'não é uma imagem em bytes nem texto base64');
+            throw self::invalida($campo, 'não é texto base64 (para os bytes do arquivo, use Imagem::deBytes())');
         }
         $padrao = rtrim(strtr($limpo, '-_', '+/'), '=');
         if (strlen($padrao) % 4 === 1) {
-            throw self::invalida($campo, 'não é uma imagem em bytes nem texto base64');
+            throw self::invalida($campo, 'não é texto base64 (para os bytes do arquivo, use Imagem::deBytes())');
         }
         $bytes = base64_decode(str_pad($padrao, (int) (ceil(strlen($padrao) / 4) * 4), '='), true);
         if ($bytes === false || $bytes === '') {
-            throw self::invalida($campo, 'não é uma imagem em bytes nem texto base64');
+            throw self::invalida($campo, 'não é texto base64 (para os bytes do arquivo, use Imagem::deBytes())');
         }
         return new self($bytes);
     }

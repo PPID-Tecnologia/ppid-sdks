@@ -66,7 +66,8 @@ final class Liveness implements \JsonSerializable
             $corpo->setPermitirPularCores($permitirPularCores);
         }
         $config = new SessoesRequestBuilderPostRequestConfiguration(Comum::cabecalhosCriacao($chaveIdempotencia, $cenarioSandbox));
-        $sessao = Comum::exigir($this->api->v1()->liveness()->sessoes()->post($corpo, $config)->wait(), 'a abertura da sessão de liveness');
+        $sessoes = $this->api->v1()->liveness()->sessoes();
+        $sessao = Comum::exigir(Comum::esperar(static fn () => $sessoes->post($corpo, $config)->wait(), 'a abertura da sessão de liveness'), 'a abertura da sessão de liveness');
         $id = Comum::exigirId($sessao->getId(), 'a abertura da sessão de liveness');
         $captureUrl = Comum::exigirId($sessao->getCaptureUrl(), 'a abertura da sessão de liveness');
         $expiraEm = \DateTimeImmutable::createFromInterface(Comum::exigir($sessao->getExpiraEm(), 'a abertura da sessão de liveness'))
@@ -92,7 +93,7 @@ final class Liveness implements \JsonSerializable
     {
         $item = $this->api->v1()->liveness()->sessoes()->byId($id);
         return Comum::exigir(
-            Aguardar::lerDurantePropagacao(static fn () => $item->get()->wait(), $this->recentes, $id, $this->interno->relogio),
+            Aguardar::lerDurantePropagacao(static fn () => Comum::esperar(static fn () => $item->get()->wait(), 'a leitura da sessão de liveness'), $this->recentes, $id, $this->interno->relogio),
             'a leitura da sessão de liveness',
         );
     }
@@ -112,7 +113,7 @@ final class Liveness implements \JsonSerializable
         $prazo = $prazoMs ?? ($expiraEm !== null ? max(0, $expiraEm - $relogio->agora()) + self::FOLGA_LIVENESS_MS : self::PRAZO_LIVENESS_SEM_EXPIRACAO_MS);
         $item = $this->api->v1()->liveness()->sessoes()->byId($id);
         return Aguardar::executar(
-            static fn (array $opcoes) => $item->get(new SessoesItemRequestBuilderGetRequestConfiguration(null, $opcoes))->wait(),
+            static fn (array $opcoes) => Comum::esperar(static fn () => $item->get(new SessoesItemRequestBuilderGetRequestConfiguration(null, $opcoes))->wait(), 'a leitura da sessão de liveness'),
             static fn (LivenessResultDto $resultado) => in_array($resultado->getEstado()?->value(), self::ESTADOS_FINAIS, true),
             $prazo,
             $id,

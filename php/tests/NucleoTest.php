@@ -633,6 +633,23 @@ final class NucleoTest extends TestCase
     }
 
     #[Test]
+    public function CacheSeparaUrlsBase(): void
+    {
+        $cache = new ArrayCache();
+        $chave = Chaves::gerar();
+        $um = $this->servidor(self::LISTA);
+        $outro = $this->servidor(self::LISTA);
+        $a = new PpidClient(new PpidClientOptions(chave: $chave['chave'], urlBase: $um->url, cache: $cache));
+        $b = new PpidClient(new PpidClientOptions(chave: $chave['chave'], urlBase: $outro->url . '/', cache: $cache));
+        self::listar($a);
+        self::listar($b);
+        self::listar($a);
+        self::assertSame(1, $um->trocas());
+        self::assertSame(1, $outro->trocas());
+        self::assertCount(2, $cache->chaves());
+    }
+
+    #[Test]
     public function CacheComFalhaNaoDerrubaChamada(): void
     {
         $cache = new CacheComFalha();
@@ -651,12 +668,12 @@ final class NucleoTest extends TestCase
     }
 
     #[Test]
-    public function cache_usa_a_chave_ppid_sdk_token_com_40_hex_do_SHA_256_de_id_e_chave_e_TTL_de_expires_in_menos_10s(): void
+    public function cache_usa_a_chave_ppid_sdk_token_com_40_hex_do_SHA_256_de_url_id_e_chave_e_TTL_de_expires_in_menos_10s(): void
     {
         $cache = new ArrayCache();
-        [, $chave, $cliente] = $this->montar(self::LISTA + ['POST /v1/oauth/token' => [Servidor::token(60)]], ['cache' => $cache]);
+        [$srv, $chave, $cliente] = $this->montar(self::LISTA + ['POST /v1/oauth/token' => [Servidor::token(60)]], ['cache' => $cache]);
         self::listar($cliente);
-        $esperada = 'ppid_sdk.token.' . substr(hash('sha256', "{$chave['clientId']}:{$chave['chave']}"), 0, 40);
+        $esperada = 'ppid_sdk.token.' . substr(hash('sha256', "{$srv->url}|{$chave['clientId']}:{$chave['chave']}"), 0, 40);
         self::assertSame([$esperada], $cache->chaves());
         self::assertLessThanOrEqual(64, strlen($esperada));
         self::assertMatchesRegularExpression('/^ppid_sdk.token.[0-9a-f]{40}$/', $esperada);
