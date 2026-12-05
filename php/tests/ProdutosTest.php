@@ -128,6 +128,22 @@ final class ProdutosTest extends TestCase
         return json_decode($chamada['corpo'], true, 32, JSON_THROW_ON_ERROR);
     }
 
+    /**
+     * Chaves de objeto em ordem, recursivamente: compara o JSON sem depender da ordem dos campos e sem afrouxar
+     * tipos (`assertSame` dos dois lados).
+     */
+    private static function ordenado(mixed $valor): mixed
+    {
+        if (!is_array($valor)) {
+            return $valor;
+        }
+        $valor = array_map(self::ordenado(...), $valor);
+        if (!array_is_list($valor)) {
+            ksort($valor);
+        }
+        return $valor;
+    }
+
     // ---- dossiês ----
 
     #[Test]
@@ -208,7 +224,7 @@ final class ProdutosTest extends TestCase
         $criacao = $srv->doCaminho('POST', '/v1/dossies')[0];
         self::assertMatchesRegularExpression('/^[0-9a-f-]{36}$/', $criacao['cabecalhos']['idempotency-key']);
         self::assertSame('completo', $criacao['cabecalhos']['x-sandbox-scenario']);
-        self::assertEquals(['productId' => 'prd_x', 'inputs' => ['cpf' => '12345678909', 'dados' => ['nome' => 'Fulano']]], self::corpo($criacao));
+        self::assertSame(self::ordenado(['productId' => 'prd_x', 'inputs' => ['cpf' => '12345678909', 'dados' => ['nome' => 'Fulano']]]), self::ordenado(self::corpo($criacao)));
     }
 
     #[Test]
@@ -422,7 +438,7 @@ final class ProdutosTest extends TestCase
         self::assertSame(self::AGORA, $aberta->expiraEm->format('Y-m-d\TH:i:s.v\Z'));
         $texto = json_encode($aberta) . print_r($aberta, true) . var_export($aberta, true);
         self::assertStringNotContainsString('cap-segredo', $texto);
-        self::assertEquals(['returnUrl' => 'https://cliente.exemplo/volta', 'permitirPularCores' => true], self::corpo($srv->doCaminho('POST', '/v1/liveness/sessoes')[0]));
+        self::assertSame(self::ordenado(['returnUrl' => 'https://cliente.exemplo/volta', 'permitirPularCores' => true]), self::ordenado(self::corpo($srv->doCaminho('POST', '/v1/liveness/sessoes')[0])));
         self::assertSame('x', $srv->doCaminho('POST', '/v1/liveness/sessoes')[0]['cabecalhos']['x-sandbox-scenario']);
     }
 
@@ -697,10 +713,11 @@ final class ProdutosTest extends TestCase
         ])]]);
         $erro = self::ppidError(fn () => $cliente->dossies()->criar(produtoId: 'prd_x', entradas: ['cnpj' => '12.345']));
         self::assertSame(400, $erro->status);
-        self::assertEquals([
-            new ErroCampo('/inputs/cnpj', 'INVALID_FORMAT', 'Use só dígitos.'),
-            new ErroCampo('/productId', 'REQUIRED', null),
-        ], $erro->erros);
+        self::assertContainsOnlyInstancesOf(ErroCampo::class, $erro->erros);
+        self::assertSame(
+            '[{"pointer":"/inputs/cnpj","code":"INVALID_FORMAT","detail":"Use só dígitos."},{"pointer":"/productId","code":"REQUIRED","detail":null}]',
+            json_encode($erro->erros, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+        );
         self::assertStringNotContainsString('nao-deve-aparecer', (string) json_encode($erro->erros));
     }
 
