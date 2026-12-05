@@ -134,6 +134,12 @@ func (middlewareIdempotencia) Intercept(p nethttp.Pipeline, i int, req *http.Req
 // errPrazoTentativa é a causa do cancelamento quando o prazo de uma tentativa acaba.
 var errPrazoTentativa = errors.New("prazo da tentativa esgotado")
 
+// temporizador é o prazo de uma tentativa (um *time.Timer de time.AfterFunc). Stop devolve false se o prazo já
+// disparou.
+type temporizador interface {
+	Stop() bool
+}
+
 // middlewareRetentativa repete falha de rede, tempo esgotado e 429/502/503/504, respeitando Retry-After (segundos
 // ou data HTTP) ou, sem ele, backoff exponencial com jitter. POST/PATCH só repetem com Idempotency-Key ou na lista
 // de repetição segura; corpo em stream nunca repete. O prazo de cada tentativa vale só até os cabeçalhos da
@@ -143,6 +149,15 @@ type middlewareRetentativa struct {
 	timeout         time.Duration
 	relogio         Relogio
 	logger          *slog.Logger
+	// iniciarPrazo cria o prazo da tentativa; nil ⇒ time.AfterFunc (substituível nos testes).
+	iniciarPrazo func(time.Duration, func()) temporizador
+}
+
+func (m middlewareRetentativa) prazo(d time.Duration, f func()) temporizador {
+	if m.iniciarPrazo != nil {
+		return m.iniciarPrazo(d, f)
+	}
+	return time.AfterFunc(d, f)
 }
 
 func (m middlewareRetentativa) Intercept(p nethttp.Pipeline, i int, req *http.Request) (*http.Response, error) {
@@ -167,7 +182,7 @@ func (m middlewareRetentativa) Intercept(p nethttp.Pipeline, i int, req *http.Re
 			return nil, err
 		}
 		ctxTentativa, cancelar := context.WithCancelCause(ctx)
-		prazo := time.AfterFunc(m.timeout, func() { cancelar(errPrazoTentativa) })
+		prazo := m.prazo(m.timeout, func() { cancelar(errPrazoTentativa) })
 		r := req.Clone(ctxTentativa)
 		if getBody != nil {
 			if r.Body, err = getBody(); err != nil {
@@ -178,9 +193,16 @@ func (m middlewareRetentativa) Intercept(p nethttp.Pipeline, i int, req *http.Re
 			r.GetBody, r.ContentLength = getBody, tamanho
 		}
 		resp, err := p.Next(r, i)
-		prazo.Stop()
+		// Stop false: o prazo disparou (ou está disparando) junto com a chegada dos cabeçalhos. O ctx da tentativa
+		// está (ou vai ficar) cancelado e o corpo não seria lido: a tentativa conta como tempo esgotado. O valor de
+		// Stop decide, não context.Cause, que pode ainda não ter sido gravado pela função do prazo.
+		disparou := !prazo.Stop()
+		if err == nil && disparou {
+			descartar(resp.Body)
+			resp, err = nil, errPrazoTentativa
+		}
 		if err != nil {
-			tempo := errors.Is(context.Cause(ctxTentativa), errPrazoTentativa)
+			tempo := disparou || errors.Is(context.Cause(ctxTentativa), errPrazoTentativa)
 			cancelar(nil)
 			if ctx.Err() != nil {
 				return nil, ctx.Err()

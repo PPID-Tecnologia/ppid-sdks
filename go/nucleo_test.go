@@ -911,3 +911,61 @@ func TestPrazo_ValeSoAteOsCabecalhosECorpoLentoNaoECortado(t *testing.T) {
 	}
 	igual(t, "PDF-LENTO", string(bytes.TrimSpace(corpo)), "corpo")
 }
+
+// pipelineFixo responde 200 a toda tentativa e conta as chamadas (substitui o resto da cadeia).
+type pipelineFixo struct{ chamadas int }
+
+func (p *pipelineFixo) Next(req *http.Request, _ int) (*http.Response, error) {
+	p.chamadas++
+	return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("ok")), Request: req}, nil
+}
+
+// prazoQueDispara simula os cabeçalhos chegando no exato instante do prazo da tentativa: Stop() dispara a função
+// do prazo (cancela o ctx da tentativa) e devolve false, como um time.Timer que já disparou.
+type prazoQueDispara struct{ f func() }
+
+func (p prazoQueDispara) Stop() bool {
+	p.f()
+	return false
+}
+
+func TestRetentativa_CabecalhosNoInstanteDoPrazoContamComoTempoEsgotadoDaTentativa(t *testing.T) {
+	relogio := ensaio.NovoRelogioFalso()
+	t.Run("sempre no limite: TEMPO_ESGOTADO depois de todas as tentativas, não context.Canceled", func(t *testing.T) {
+		p := &pipelineFixo{}
+		m := middlewareRetentativa{maxRetentativas: 2, timeout: time.Second, relogio: relogio,
+			iniciarPrazo: func(_ time.Duration, f func()) temporizador { return prazoQueDispara{f} }}
+		req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://exemplo/v1/dossies", nil)
+		resp, err := m.Intercept(p, 0, req)
+		if resp != nil {
+			t.Fatalf("não devia devolver resposta com o ctx da tentativa cancelado: %v", resp.StatusCode)
+		}
+		erro := falha(t, err)
+		igual(t, "TEMPO_ESGOTADO", erro.Code, "code")
+		if errors.Is(err, context.Canceled) {
+			t.Fatal("tempo esgotado da tentativa não pode parecer cancelamento do chamador")
+		}
+		igual(t, 3, p.chamadas, "tentativas")
+	})
+	t.Run("só na 1ª tentativa: repete e devolve a 2ª resposta", func(t *testing.T) {
+		p := &pipelineFixo{}
+		n := 0
+		m := middlewareRetentativa{maxRetentativas: 2, timeout: time.Second, relogio: relogio,
+			iniciarPrazo: func(d time.Duration, f func()) temporizador {
+				n++
+				if n == 1 {
+					return prazoQueDispara{f}
+				}
+				return time.AfterFunc(d, f)
+			}}
+		req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://exemplo/v1/dossies", nil)
+		resp, err := m.Intercept(p, 0, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		corpo, _ := io.ReadAll(resp.Body)
+		igual(t, "ok", string(corpo), "corpo")
+		igual(t, 2, p.chamadas, "tentativas")
+	})
+}

@@ -22,6 +22,12 @@ type Opcoes struct {
 	MaxRetentativas *int
 	// HTTP é o cliente usado na troca de token e nas chamadas à API (ex.: proxy, CA própria, mTLS). O token, a
 	// idempotência, as retentativas e o Timeout continuam valendo. nil ⇒ cliente padrão do SDK.
+	//
+	// Cuidado com http.Client.Timeout: ele é um prazo total que inclui a leitura do corpo, então também corta o
+	// download de um relatório PDF lento (o Timeout do SDK vale só até os cabeçalhos). Estourado antes dos
+	// cabeçalhos, ele é tratado como falha de rede: a tentativa é repetida e, no fim, vem *Error FALHA_DE_REDE (não
+	// TEMPO_ESGOTADO). Estourado durante a leitura do corpo, o Read devolve o erro do próprio net/http. Prefira deixá-lo
+	// zerado e controlar o prazo total pelo ctx.
 	HTTP *http.Client `json:"-"`
 	// Logger opcional; nunca recebe chave, segredo, token nem uploadToken.
 	Logger *slog.Logger `json:"-"`
