@@ -31,8 +31,12 @@ internal static class Aguardar
     /// </summary>
     public delegate Task<T?> Leitor<T>(IRequestOption inspecao, CancellationToken ct) where T : class;
 
+    /// <param name="propagacao">
+    /// Fim da janela de propagação do id (criado por este cliente), ou nulo. Enquanto houver, um 404 na leitura é "a
+    /// operação ainda não chegou ao KYC" e a leitura é repetida com o backoff curto de <see cref="Propagacao"/>.
+    /// </param>
     public static async Task<T> Executar<T>(Leitor<T> ler, Func<T, bool> pronto, TimeSpan prazo, string operacaoId,
-        IRelogio relogio, string operacao, CancellationToken ct) where T : class
+        IRelogio relogio, string operacao, CancellationToken ct, Func<long?>? propagacao = null) where T : class
     {
         if (prazo < TimeSpan.Zero)
         {
@@ -40,6 +44,7 @@ internal static class Aguardar
         }
         var prazoMs = (long)prazo.TotalMilliseconds;
         var limite = relogio.Agora() + prazoMs;
+        var repeticoesPropagacao = 0;
         while (true)
         {
             ct.ThrowIfCancellationRequested();
@@ -47,8 +52,25 @@ internal static class Aguardar
             // abortada antes de responder.
             var restanteLeitura = limite - relogio.Agora();
             var janela = restanteLeitura > 0 ? TimeSpan.FromMilliseconds(Math.Min(restanteLeitura, MaxJanelaMs)) : FolgaLeituraFinal;
-            var (valor, retryAfterMs) = await LerComJanela(ler, relogio, operacao, janela, operacaoId, prazoMs, ct)
-                .ConfigureAwait(false);
+            T valor;
+            long? retryAfterMs;
+            try
+            {
+                (valor, retryAfterMs) = await LerComJanela(ler, relogio, operacao, janela, operacaoId, prazoMs, ct)
+                    .ConfigureAwait(false);
+            }
+            catch (PpidError erro) when (Propagacao.NaoEncontrado(erro) && propagacao?.Invoke() is { } fimPropagacao)
+            {
+                var restantePrazo = limite - relogio.Agora();
+                if (restantePrazo <= 0)
+                {
+                    throw new PpidTempoEsgotado(operacaoId, prazoMs);
+                }
+                var esperaPropagacao = Math.Min(Propagacao.Espera(repeticoesPropagacao++),
+                    Math.Min(fimPropagacao - relogio.Agora(), restantePrazo));
+                await relogio.Dormir(esperaPropagacao, ct).ConfigureAwait(false);
+                continue;
+            }
             if (pronto(valor))
             {
                 return valor;

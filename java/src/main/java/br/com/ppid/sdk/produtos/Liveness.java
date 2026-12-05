@@ -36,11 +36,14 @@ public final class Liveness {
     private final NucleoInterno interno;
     /** id da sessão aberta por este cliente → {@code expiraEm} em ms; entradas vencidas saem a cada abertura. */
     private final Map<String, Long> expiracoes = new ConcurrentHashMap<>();
+    /** Ids abertos por este cliente, para esperar a sessão chegar ao KYC logo depois da abertura. */
+    private final Propagacao.Recentes recentes;
 
     /** Uso interno: as fachadas são obtidas por {@code cliente.liveness()}. */
     public Liveness(PpidApi api, NucleoInterno interno) {
         this.api = api;
         this.interno = interno;
+        this.recentes = new Propagacao.Recentes(interno.relogio());
     }
 
     /** Sessão aberta: a pessoa abre {@code captureUrl} para fazer a captura. Não carrega o token de captura. */
@@ -137,11 +140,14 @@ public final class Liveness {
         long agora = interno.relogio().agora();
         expiracoes.values().removeIf(ate -> ate + FOLGA_EXPIRACAO.toMillis() < agora);
         expiracoes.put(id, expiraEm.toInstant().toEpochMilli());
+        recentes.registrar(id);
         return new SessaoLiveness(id, captureUrl, expiraEm);
     }
 
+    /** Lê a sessão. Logo depois da abertura por este cliente, espera até 15 s ela chegar ao KYC (404 é repetido). */
     public LivenessResultDto obter(String id) {
-        return exigir(api.v1().liveness().sessoes().byId(id).get(), "a leitura da sessão de liveness");
+        return exigir(Propagacao.ler(() -> api.v1().liveness().sessoes().byId(id).get(), recentes, id, interno.relogio()),
+                "a leitura da sessão de liveness");
     }
 
     /** Espera um estado final. Prazo padrão: até {@code expiraEm} + 30 s (sessão aberta por este cliente) ou 10 min. */
@@ -158,7 +164,7 @@ public final class Liveness {
         return Aguardar.aguardar(
                 o -> api.v1().liveness().sessoes().byId(id).get(cfg -> cfg.options.addAll(o)),
                 resultado -> resultado.getEstado() != null && ESTADOS_FINAIS.contains(resultado.getEstado()),
-                opcoes.prazoOu(padrao), id, interno.relogio(), "a sessão de liveness");
+                opcoes.prazoOu(padrao), id, interno.relogio(), "a sessão de liveness", () -> recentes.limite(id));
     }
 
     /** Relatório em PDF, em stream (o {@code timeout} vale só até os cabeçalhos). Quem chama fecha o stream. */

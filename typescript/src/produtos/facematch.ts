@@ -1,8 +1,10 @@
 import type { FacematchImagesDto, FacematchResultDto, OpenFacematchDto } from '../gerado/models/index.js';
 import { PpidError } from '../nucleo/erros.js';
-import { aguardar, lerComRetryAfter, type OpcoesAguardarOperacao } from './aguardar.js';
+import { SinalOption } from '../nucleo/middlewares.js';
+import { aguardar, lerComRetryAfter, type OpcoesAguardarOperacao, type OpcoesObter } from './aguardar.js';
 import { baixarPdf, cabecalhosCriacao, type Contexto, exigir, exigirId } from './contexto.js';
 import { type Imagem, imagemParaBuffer } from './imagem.js';
+import { lerDurantePropagacao, limiteEnvio, naoPronta, OperacoesRecentes, repetirDurantePropagacao } from './propagacao.js';
 
 export interface VerificarFacematchParams {
   /** Foto do documento: bytes ou base64. */
@@ -14,7 +16,10 @@ export interface VerificarFacematchParams {
   chaveIdempotencia?: string;
   /** Só sandbox (`X-Sandbox-Scenario`), ex.: `match`. */
   cenarioSandbox?: string;
-  /** Padrão 60000 (60 s). */
+  /**
+   * Prazo da espera pelo resultado, em ms. Padrão 60000 (60 s). A espera pela operação chegar ao KYC no envio das
+   * imagens dura o menor entre este prazo e 15 s.
+   */
   prazoMs?: number;
   cancelamento?: AbortSignal;
 }
@@ -29,14 +34,16 @@ function semResposta(erro: unknown): boolean {
 /** FaceMatch: documento contra selfie (ou contra uma Liveness aprovada). */
 export class Facematch {
   readonly #c: Contexto;
+  readonly #recentes: OperacoesRecentes;
 
   constructor(contexto: Contexto) {
     this.#c = contexto;
+    this.#recentes = new OperacoesRecentes(contexto.interno.relogio);
   }
 
   /** Abre a operação, envia as imagens e espera `estado: concluida`. */
   async verificar(params: VerificarFacematchParams): Promise<FacematchResultDto> {
-    const { api } = this.#c;
+    const { api, interno } = this.#c;
     const imagens: FacematchImagesDto = { documento: imagemParaBuffer(params.documento, 'documento') };
     if (params.selfie !== undefined) imagens.selfie = imagemParaBuffer(params.selfie, 'selfie');
     const abrir: OpenFacematchDto = {};
@@ -47,10 +54,18 @@ export class Facematch {
       'a abertura do FaceMatch',
     );
     const id = exigirId(operacao.id, 'a abertura do FaceMatch');
+    this.#recentes.registrar(id);
     // O uploadToken vive só aqui, nesta variável local.
     const uploadToken = exigirId(operacao.uploadToken, 'a abertura do FaceMatch');
 
-    const enviar = () => api.v1.facematch.byId(id).imagens.post(imagens, { headers: { Authorization: `Bearer ${uploadToken}` } });
+    const { cancelamento } = params;
+    const opcoesEnvio = cancelamento ? [new SinalOption(cancelamento)] : undefined;
+    const enviarUmaVez = () =>
+      api.v1.facematch.byId(id).imagens.post(imagens, { headers: { Authorization: `Bearer ${uploadToken}` }, options: opcoesEnvio });
+    // 409 OPERATION_NOT_READY: a operação ainda não chegou ao KYC e o envio não foi aceito; repete até o prazo (no
+    // máximo 15 s).
+    const limite = limiteEnvio(interno.relogio.agora(), params.prazoMs);
+    const enviar = () => repetirDurantePropagacao(enviarUmaVez, naoPronta, limite, interno.relogio, cancelamento);
     try {
       await enviar();
     } catch (erro) {
@@ -61,15 +76,18 @@ export class Facematch {
       } catch (repeticao) {
         const jaRecebido = repeticao instanceof PpidError && repeticao.status === 409 && repeticao.code === 'OPERATION_NOT_OPEN';
         if (!jaRecebido) throw repeticao;
-        const atual = await this.obter(id);
+        const atual = await this.obter(id, { cancelamento });
         if (atual.estado === 'aberta') throw repeticao;
       }
     }
     return this.aguardar(id, { prazoMs: params.prazoMs, cancelamento: params.cancelamento });
   }
 
-  async obter(id: string): Promise<FacematchResultDto> {
-    return exigir(await this.#c.api.v1.facematch.byId(id).get(), 'a leitura do FaceMatch');
+  /** Lê a operação. Logo depois da criação por este cliente, espera até 15 s ela chegar ao KYC (404 é repetido). */
+  async obter(id: string, opcoes: OpcoesObter = {}): Promise<FacematchResultDto> {
+    const { cancelamento } = opcoes;
+    const ler = () => this.#c.api.v1.facematch.byId(id).get(cancelamento ? { options: [new SinalOption(cancelamento)] } : undefined);
+    return exigir(await lerDurantePropagacao(ler, this.#recentes, id, this.#c.interno.relogio, cancelamento), 'a leitura do FaceMatch');
   }
 
   /** Espera `estado: concluida`. */
@@ -78,7 +96,13 @@ export class Facematch {
     return aguardar<FacematchResultDto>(
       (sinal) => lerComRetryAfter((config) => this.#c.api.v1.facematch.byId(id).get(config), relogio, 'o FaceMatch', sinal),
       (resultado) => resultado.estado === 'concluida',
-      { prazoMs: opcoes.prazoMs ?? PRAZO_FACEMATCH_MS, cancelamento: opcoes.cancelamento, operacaoId: id, relogio },
+      {
+        prazoMs: opcoes.prazoMs ?? PRAZO_FACEMATCH_MS,
+        cancelamento: opcoes.cancelamento,
+        operacaoId: id,
+        relogio,
+        propagacao: () => this.#recentes.limite(id),
+      },
     );
   }
 

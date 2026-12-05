@@ -46,10 +46,14 @@ public sealed class LivenessPassiva
     private readonly PpidApi _api;
     private readonly NucleoInterno _interno;
 
+    // Ids criados por este cliente, para esperar a operação chegar ao KYC logo depois da criação.
+    private readonly Propagacao.Recentes _recentes;
+
     internal LivenessPassiva(PpidApi api, NucleoInterno interno)
     {
         _api = api;
         _interno = interno;
+        _recentes = new Propagacao.Recentes(interno.Relogio);
     }
 
     /// <summary>Abre a operação, envia a foto e espera <c>estado: concluida</c>.</summary>
@@ -70,24 +74,33 @@ public sealed class LivenessPassiva
             cfg => CabecalhosCriacao(cfg.Headers, parametros.ChaveIdempotencia, parametros.CenarioSandbox), ct)
             .ConfigureAwait(false), "a abertura da liveness passiva");
         var id = ExigirId(operacao.Id, "a abertura da liveness passiva");
+        _recentes.Registrar(id);
         // O uploadToken vive só aqui, nesta variável local.
         var uploadToken = ExigirId(operacao.UploadToken, "a abertura da liveness passiva");
-        // Esta rota está na lista de repetição segura: o núcleo repete sozinho se a resposta se perder.
-        await _api.V1.LivenessPassiva[id].Imagem.PostAsync(envio,
-            cfg => cfg.Headers.Add("Authorization", "Bearer " + uploadToken), ct).ConfigureAwait(false);
+        // Esta rota está na lista de repetição segura: o núcleo repete sozinho se a resposta se perder. 409
+        // OPERATION_NOT_READY (a operação ainda não chegou ao KYC) é repetido aqui, até o prazo (no máximo 15 s).
+        var limiteEnvio = Propagacao.LimiteEnvio(_interno.Relogio.Agora(), parametros.Prazo);
+        await Propagacao.Repetir(
+            () => _api.V1.LivenessPassiva[id].Imagem.PostAsync(envio,
+                cfg => cfg.Headers.Add("Authorization", "Bearer " + uploadToken), ct),
+            Propagacao.NaoPronta, limiteEnvio, _interno.Relogio, ct).ConfigureAwait(false);
         return await AguardarAsync(id, new OpcoesAguardar { Prazo = parametros.Prazo }, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Lê o resultado.</summary>
+    /// <summary>
+    /// Lê o resultado. Logo depois da criação por este cliente, espera até 15 s a operação chegar ao KYC (404 é
+    /// repetido).
+    /// </summary>
     public async Task<LivenessPassivaResultadoDto> ObterAsync(string id, CancellationToken ct = default) =>
-        Exigir(await _api.V1.LivenessPassiva[id].GetAsync(cancellationToken: ct).ConfigureAwait(false), "a leitura da liveness passiva");
+        Exigir(await Propagacao.Ler(() => _api.V1.LivenessPassiva[id].GetAsync(cancellationToken: ct), _recentes, id,
+            _interno.Relogio, ct).ConfigureAwait(false), "a leitura da liveness passiva");
 
     /// <summary>Espera <c>estado: concluida</c>. Prazo padrão 60 s; esgotado ⇒ <see cref="PpidTempoEsgotado"/> com o id.</summary>
     public Task<LivenessPassivaResultadoDto> AguardarAsync(string id, OpcoesAguardar? opcoes = null, CancellationToken ct = default) =>
         Aguardar.Executar<LivenessPassivaResultadoDto>(
             (inspecao, token) => _api.V1.LivenessPassiva[id].GetAsync(cfg => cfg.Options.Add(inspecao), token),
             r => r.Estado == LivenessPassivaResultadoDto_estado.Concluida,
-            opcoes?.Prazo ?? PrazoPadrao, id, _interno.Relogio, "a liveness passiva", ct);
+            opcoes?.Prazo ?? PrazoPadrao, id, _interno.Relogio, "a liveness passiva", ct, () => _recentes.Limite(id));
 
     /// <inheritdoc />
     public override string ToString() => "LivenessPassiva";

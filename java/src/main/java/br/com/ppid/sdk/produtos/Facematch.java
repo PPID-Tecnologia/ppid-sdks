@@ -22,11 +22,14 @@ public final class Facematch {
 
     private final PpidApi api;
     private final NucleoInterno interno;
+    /** Ids criados por este cliente, para esperar a operação chegar ao KYC logo depois da criação. */
+    private final Propagacao.Recentes recentes;
 
     /** Uso interno: as fachadas são obtidas por {@code cliente.facematch()}. */
     public Facematch(PpidApi api, NucleoInterno interno) {
         this.api = api;
         this.interno = interno;
+        this.recentes = new Propagacao.Recentes(interno.relogio());
     }
 
     /** Parâmetros de {@link #verificar}. */
@@ -104,7 +107,10 @@ public final class Facematch {
                 return this;
             }
 
-            /** Prazo da espera pelo resultado. Padrão 60 s. */
+            /**
+             * Prazo da espera pelo resultado. Padrão 60 s. A espera pela operação chegar ao KYC no envio das imagens
+             * dura o menor entre este prazo e 15 s.
+             */
             public Builder prazo(Duration prazo) {
                 this.prazo = prazo;
                 return this;
@@ -135,18 +141,21 @@ public final class Facematch {
         FacematchOperationDto operacao = exigir(api.v1().facematch().post(abrir,
                 cfg -> Comum.cabecalhosCriacao(cfg, params.chaveIdempotencia, params.cenarioSandbox)), "a abertura do FaceMatch");
         String id = exigirId(operacao.getId(), "a abertura do FaceMatch");
+        recentes.registrar(id);
         // O uploadToken vive só aqui, nesta variável local.
         String uploadToken = exigirId(operacao.getUploadToken(), "a abertura do FaceMatch");
+        // 409 OPERATION_NOT_READY: a operação ainda não chegou ao KYC e o envio não foi aceito; repete até o prazo (no máximo 15 s).
+        long limiteEnvio = Propagacao.limiteEnvio(interno.relogio().agora(), params.prazo);
 
         try {
-            enviar(id, imagens, uploadToken);
+            enviar(id, imagens, uploadToken, limiteEnvio);
         } catch (PpidError erro) {
             if (!semResposta(erro)) {
                 throw erro;
             }
             // Resposta perdida: o núcleo não repete POST sem chave, então repetimos uma vez aqui.
             try {
-                enviar(id, imagens, uploadToken);
+                enviar(id, imagens, uploadToken, limiteEnvio);
             } catch (PpidError repeticao) {
                 boolean jaRecebido = repeticao.status() == 409 && "OPERATION_NOT_OPEN".equals(repeticao.code());
                 if (!jaRecebido) {
@@ -160,12 +169,17 @@ public final class Facematch {
         return aguardar(id, params.prazo != null ? OpcoesAguardar.comPrazo(params.prazo) : OpcoesAguardar.padrao());
     }
 
-    private void enviar(String id, FacematchImagesDto imagens, String uploadToken) {
-        api.v1().facematch().byId(id).imagens().post(imagens, cfg -> cfg.headers.add("Authorization", "Bearer " + uploadToken));
+    private void enviar(String id, FacematchImagesDto imagens, String uploadToken, long limite) {
+        Propagacao.repetir(() -> {
+            api.v1().facematch().byId(id).imagens().post(imagens, cfg -> cfg.headers.add("Authorization", "Bearer " + uploadToken));
+            return null;
+        }, Propagacao::naoPronta, limite, interno.relogio());
     }
 
+    /** Lê a operação. Logo depois da criação por este cliente, espera até 15 s ela chegar ao KYC (404 é repetido). */
     public FacematchResultDto obter(String id) {
-        return exigir(api.v1().facematch().byId(id).get(), "a leitura do FaceMatch");
+        return exigir(Propagacao.ler(() -> api.v1().facematch().byId(id).get(), recentes, id, interno.relogio()),
+                "a leitura do FaceMatch");
     }
 
     /** Espera {@code estado: concluida}. Prazo padrão 60 s. */
@@ -177,7 +191,7 @@ public final class Facematch {
         return Aguardar.aguardar(
                 o -> api.v1().facematch().byId(id).get(cfg -> cfg.options.addAll(o)),
                 resultado -> resultado.getEstado() == FacematchResultDtoEstado.Concluida,
-                opcoes.prazoOu(PRAZO_PADRAO), id, interno.relogio(), "o FaceMatch");
+                opcoes.prazoOu(PRAZO_PADRAO), id, interno.relogio(), "o FaceMatch", () -> recentes.limite(id));
     }
 
     /** Relatório em PDF, em stream (o {@code timeout} vale só até os cabeçalhos). Quem chama fecha o stream. */

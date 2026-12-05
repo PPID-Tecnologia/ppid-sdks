@@ -135,12 +135,14 @@ Toda falha da API ou de transporte vira `PpidError` (exceção não verificada):
 | `title()`, `detail()` | texto do `ProblemDto` |
 | `retryable()` | se repetir mais tarde pode funcionar |
 | `correlationId()` | informe ao suporte da PPID |
+| `erros()` | lista imutável de `ErroCampo(pointer, code, detail)` (ex.: validação 400); vazia se o servidor não mandou |
 
 `PpidTempoEsgotado` (com `operacaoId()`) indica que o prazo do `aguardar` acabou; a operação continua no servidor. Chave, segredo, token e `uploadToken` nunca aparecem em log, mensagem ou exceção.
 
 ## Retentativas, cancelamento e prazo
 
 - Repetem sozinhos (até 3 vezes, com `Retry-After` ou backoff): falha de rede, timeout, 429, 502, 503 e 504. Um `POST` só é repetido com `Idempotency-Key` (o SDK a gera nas criações) ou nas rotas seguras.
+- FaceMatch e liveness são admitidos na hora, mas chegam ao serviço de biometria alguns centésimos de segundo depois. O `verificar` repete o envio da imagem enquanto a API responder 409 `OPERATION_NOT_READY` (250 ms a 2 s entre tentativas, até o menor entre o `prazo` e 15 s), e `obter`/`aguardar` de uma operação criada por este cliente repetem o 404 `RESOURCE_NOT_FOUND` nos 15 s seguintes à criação. Id que este cliente não criou dá 404 na hora. A tolerância vale só para ids criados pela **mesma instância** de `PpidClient`: outra instância (outro processo, ou um cliente novo por requisição) recebe o 404 na hora, então reaproveite um único cliente ou repita o 404 você mesmo.
 - Todo `aguardar` aceita `OpcoesAguardar.comPrazo(Duration)`.
 - **Cancelar é interromper a thread**: `Thread.interrupt()` durante um `aguardar` (ou durante uma chamada em voo) aborta a espera e lança `java.util.concurrent.CancellationException`, com a flag de interrupção restaurada.
 
@@ -156,6 +158,6 @@ try {
 
 ## Testes
 
-`mvn test` roda os testes unitários. `mvn -Pe2e verify` roda contra a sandbox real e **falha** se faltar `PPID_SDK_TEST_KEY` (chave `sbx_key_`), `PPID_SDK_TEST_PRODUTO` ou `PPID_SDK_TEST_ENTRADAS` (JSON). Chaves `live_key_` são recusadas.
+`mvn test` roda os testes unitários. `mvn -Pe2e verify` roda contra a sandbox real e **falha** se faltar `PPID_SDK_TEST_KEY` (chave `sbx_key_`), `PPID_SDK_TEST_PRODUTO` ou `PPID_SDK_TEST_ENTRADAS` (JSON). `PPID_SDK_TEST_ENTRADAS` é um objeto JSON com os nomes das entradas do produto e os valores no formato que o produto declara, ex.: `{"cnpj":"12345678000190"}` (CNPJ/CPF só com dígitos). Chaves `live_key_` são recusadas.
 
 Licença Apache-2.0.

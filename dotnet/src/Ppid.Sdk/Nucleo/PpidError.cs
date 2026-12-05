@@ -32,9 +32,19 @@ public class PpidError : Exception
     /// <summary>Campo <c>type</c> do problem+json.</summary>
     public string? Type { get; }
 
+    /// <summary>Erros por campo (<c>errors[]</c> do problem+json, ex.: validação 400); vazio quando o servidor não mandou.</summary>
+    public IReadOnlyList<ErroCampo> Erros { get; }
+
     /// <summary>Cria o erro; a mensagem é montada só com campos do servidor, nunca com chave nem token.</summary>
     public PpidError(int status, string? code, string? title, string? detail, bool retryable,
         string? correlationId = null, string? instance = null, string? type = null, Exception? causa = null)
+        : this(status, code, title, detail, retryable, correlationId, instance, type, causa, Array.Empty<ErroCampo>())
+    {
+    }
+
+    /// <summary>Como o outro, com os erros por campo (<c>errors[]</c> do problem+json).</summary>
+    public PpidError(int status, string? code, string? title, string? detail, bool retryable,
+        string? correlationId, string? instance, string? type, Exception? causa, IReadOnlyList<ErroCampo>? erros)
         : base(MontarMensagem(status, code, title, detail, correlationId), causa)
     {
         Status = status;
@@ -45,6 +55,7 @@ public class PpidError : Exception
         CorrelationId = correlationId;
         Instance = instance;
         Type = type;
+        Erros = erros is null || erros.Count == 0 ? Array.Empty<ErroCampo>() : Array.AsReadOnly(erros.ToArray());
     }
 
     private static string MontarMensagem(int status, string? code, string? title, string? detail, string? correlationId)
@@ -78,6 +89,23 @@ public class PpidError : Exception
     private static string? Texto(JsonElement o, string campo) =>
         o.TryGetProperty(campo, out var e) && e.ValueKind == JsonValueKind.String ? e.GetString() : null;
 
+    /// <summary>Lê <c>errors: [{pointer, code, detail}]</c>; só esses três campos, só texto.</summary>
+    private static List<ErroCampo> ErrosDeCampo(JsonElement o)
+    {
+        var erros = new List<ErroCampo>();
+        if (o.TryGetProperty("errors", out var lista) && lista.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in lista.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.Object)
+                {
+                    erros.Add(new ErroCampo(Texto(item, "pointer"), Texto(item, "code"), Texto(item, "detail")));
+                }
+            }
+        }
+        return erros;
+    }
+
     /// <summary>
     /// Monta um <see cref="PpidError"/> a partir do corpo <c>problem+json</c> (ou de um erro OAuth
     /// <c>{error, error_description}</c>). Corpo vazio ou ilegível ⇒ só o status.
@@ -109,10 +137,16 @@ public class PpidError : Exception
             var detail = Texto(o, "detail") ?? Texto(o, "error_description");
             var retryable = o.TryGetProperty("retryable", out var r) && r.ValueKind == JsonValueKind.True;
             return new PpidError(st, code, Texto(o, "title"), detail, retryable,
-                Texto(o, "correlationId"), Texto(o, "instance"), Texto(o, "type"));
+                Texto(o, "correlationId"), Texto(o, "instance"), Texto(o, "type"), null, ErrosDeCampo(o));
         }
     }
 }
+
+/// <summary>Erro de validação de um campo (<c>errors[]</c> do problem+json).</summary>
+/// <param name="Pointer">JSON Pointer do campo no corpo enviado (ex.: <c>/inputs/cpf</c>), ou nulo.</param>
+/// <param name="Code">Código estável do erro do campo, ou nulo.</param>
+/// <param name="Detail">Descrição do erro, ou nula.</param>
+public sealed record ErroCampo(string? Pointer, string? Code, string? Detail);
 
 /// <summary>O prazo de espera de uma operação acabou antes do resultado final.</summary>
 public class PpidTempoEsgotado : Exception

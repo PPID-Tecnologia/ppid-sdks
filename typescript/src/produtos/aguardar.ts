@@ -4,6 +4,7 @@ import { SinalOption } from '../nucleo/middlewares.js';
 import { PpidTempoEsgotado } from '../nucleo/erros.js';
 import { type Relogio, relogioPadrao } from '../nucleo/relogio.js';
 import { lerRetryAfter } from '../nucleo/retry-after.js';
+import { esperaPropagacao, naoEncontrado } from './propagacao.js';
 
 /** Intervalo entre leituras quando o servidor não manda `Retry-After`. */
 export const INTERVALO_PADRAO_MS = 2_000;
@@ -24,6 +25,12 @@ export interface OpcoesAguardarOperacao {
   cancelamento?: AbortSignal;
 }
 
+/** Opções de `obter(id, opcoes?)` das operações biométricas. */
+export interface OpcoesObter {
+  /** Interrompe a leitura em voo e a espera pela propagação; rejeita com o motivo do sinal. */
+  cancelamento?: AbortSignal;
+}
+
 export interface OpcoesAguardar {
   /** Tempo máximo de espera, em ms, contado do início. */
   prazoMs: number;
@@ -33,6 +40,11 @@ export interface OpcoesAguardar {
   operacaoId: string;
   /** @internal Relógio injetável (testes); o padrão é o relógio de verdade. */
   relogio?: Relogio;
+  /**
+   * @internal Fim da janela de propagação do id (criado por este cliente), ou `undefined`. Enquanto houver, um 404
+   * na leitura é "a operação ainda não chegou ao KYC" e a leitura é repetida com backoff curto.
+   */
+  propagacao?: () => number | undefined;
 }
 
 /**
@@ -47,6 +59,7 @@ export async function aguardar<T>(
   const { prazoMs, cancelamento, operacaoId } = opcoes;
   const relogio = opcoes.relogio ?? relogioPadrao;
   const limite = relogio.agora() + prazoMs;
+  let repeticoesPropagacao = 0;
   for (;;) {
     if (cancelamento?.aborted) throw cancelamento.reason;
     // Cada leitura é limitada pelo que resta do prazo e pelo cancelamento, inclusive com a requisição em voo.
@@ -60,7 +73,14 @@ export async function aguardar<T>(
     } catch (erro) {
       if (cancelamento?.aborted) throw cancelamento.reason;
       if (prazo.aborted) throw new PpidTempoEsgotado(operacaoId, prazoMs);
-      throw erro;
+      const fimPropagacao = naoEncontrado(erro) ? opcoes.propagacao?.() : undefined;
+      if (fimPropagacao === undefined) throw erro;
+      const restantePrazo = limite - relogio.agora();
+      if (restantePrazo <= 0) throw new PpidTempoEsgotado(operacaoId, prazoMs);
+      const espera = Math.min(esperaPropagacao(repeticoesPropagacao), fimPropagacao - relogio.agora(), restantePrazo);
+      repeticoesPropagacao += 1;
+      await relogio.dormir(espera, cancelamento);
+      continue;
     }
     const { valor, retryAfterS } = leitura;
     if (pronto(valor)) return valor;
