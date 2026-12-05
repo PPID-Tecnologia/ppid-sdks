@@ -6,6 +6,7 @@ namespace Ppid\Sdk\Nucleo;
 
 use GuzzleHttp\ClientInterface;
 use Ppid\Sdk\PpidError;
+use Ppid\Sdk\RastroSemArgumentos;
 use Psr\Log\LoggerInterface;
 use Psr\SimpleCache\CacheInterface;
 
@@ -17,7 +18,7 @@ use Psr\SimpleCache\CacheInterface;
  * Segredos (o cabeçalho Basic e o token em memória) ficam em `\SensitiveParameterValue`: não aparecem em `var_dump`,
  * `print_r`, `var_export` nem `json_encode`, e o objeto não é serializável.
  *
- * Cache: chave do item `ppid-sdk.token.<apk_id>.<SHA-256 hex da chave de API>`, valor `['token' => …, 'expiraEm' => ms]`,
+ * Cache: chave do item `ppid-sdk.token.<40 primeiros hex do SHA-256 de "apk_<id>:<chave de API>">` (55 caracteres, dentro do limite de 64 do PSR-16), valor `['token' => …, 'expiraEm' => ms]`,
  * TTL `expires_in − 10 s`. Falha do cache (exceção de qualquer tipo) ⇒ aviso no log, sem dados sensíveis, e segue com
  * a memória.
  */
@@ -48,7 +49,7 @@ final class ProvedorToken
         private readonly ?CacheInterface $cache = null,
     ) {
         $this->basic = new \SensitiveParameterValue('Basic ' . base64_encode("$clientId:$chave"));
-        $this->chaveCache = "ppid-sdk.token.$clientId." . hash('sha256', $chave);
+        $this->chaveCache = 'ppid-sdk.token.' . substr(hash('sha256', "$clientId:$chave"), 0, 40);
     }
 
     /** Token válido (da memória, do cache ou de uma troca nova). */
@@ -142,6 +143,7 @@ final class ProvedorToken
                 ]);
             } catch (\Throwable $erro) {
                 if (!Transporte::falhaDeTransporte($erro)) {
+                    RastroSemArgumentos::limpar($erro);
                     throw $erro;
                 }
                 $tempo = Transporte::ehTempo($erro);
@@ -158,9 +160,10 @@ final class ProvedorToken
                 $corpo = json_decode((string) $resposta->getBody(), true);
                 $valor = is_array($corpo) ? ($corpo['access_token'] ?? null) : null;
                 $expiresIn = is_array($corpo) ? ($corpo['expires_in'] ?? null) : null;
-                if (!is_string($valor) || !is_int($expiresIn)) {
+                if (!is_string($valor) || !(is_int($expiresIn) || is_float($expiresIn)) || !is_finite((float) $expiresIn) || $expiresIn < 0) {
                     throw new PpidError(status: $status, code: 'RESPOSTA_INVALIDA', title: 'Resposta de token inválida', detail: 'A troca de token não devolveu access_token e expires_in.');
                 }
+                $expiresIn = (int) $expiresIn;
                 $this->logger->debug('token.trocado', ['expiraEmSegundos' => $expiresIn]);
                 return [$valor, $expiresIn];
             }

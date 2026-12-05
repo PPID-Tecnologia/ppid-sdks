@@ -7,6 +7,7 @@ namespace Ppid\Sdk\Nucleo;
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
 use Ppid\Sdk\PpidError;
+use Ppid\Sdk\RastroSemArgumentos;
 use Psr\Http\Message\RequestInterface;
 use Psr\Log\LoggerInterface;
 
@@ -48,6 +49,7 @@ final class RetentativaMiddleware
                     return Create::rejectionFor($erro);
                 } catch (\Throwable $erro) {
                     if (!Transporte::falhaDeTransporte($erro)) {
+                        RastroSemArgumentos::limpar($erro);
                         return Create::rejectionFor($erro);
                     }
                     $tempo = Transporte::ehTempo($erro);

@@ -6,6 +6,7 @@ namespace Ppid\Sdk\Nucleo;
 
 use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Promise\PromiseInterface;
+use Ppid\Sdk\RastroSemArgumentos;
 use Psr\Http\Message\RequestInterface;
 
 /**
@@ -36,6 +37,7 @@ final class TokenMiddleware
                 Transporte::rebobinar($requisicao);
                 return Create::promiseFor($proximo($requisicao->withHeader('Authorization', "Bearer $novo"), $opcoes)->wait());
             } catch (\Throwable $erro) {
+                RastroSemArgumentos::limpar($erro);
                 return Create::rejectionFor($erro);
             }
         };

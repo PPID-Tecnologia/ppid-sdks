@@ -529,6 +529,73 @@ final class NucleoTest extends TestCase
         self::assertCount(3, $srv->chamadas());
     }
 
+    // ---- exceções alheias ao transporte e expires_in ----
+
+    /** @param callable(RequestInterface): ?\GuzzleHttp\Psr7\Response $aoReceber devolve resposta ou lança */
+    private function clienteComHandler(callable $aoReceber, array $chave): PpidClient
+    {
+        $handler = static function (RequestInterface $r, array $o) use ($aoReceber) {
+            return \GuzzleHttp\Promise\Create::promiseFor($aoReceber($r));
+        };
+        return new PpidClient(new PpidClientOptions(chave: $chave['chave'], urlBase: 'http://127.0.0.1:1', http: new Client(['handler' => $handler]), relogio: new RelogioFalso()));
+    }
+
+    private static function semSegredos(\Throwable $erro, array $chave, string ...$extras): void
+    {
+        $texto = print_r($erro, true);
+        foreach ([$chave['chave'], base64_encode("{$chave['clientId']}:{$chave['chave']}"), $chave['segredo'], ...$extras] as $segredo) {
+            self::assertStringNotContainsString($segredo, $texto);
+        }
+    }
+
+    #[Test]
+    public function excecao_alheia_ao_transporte_na_troca_de_token_sai_sem_segredos_no_rastro(): void
+    {
+        $chave = Chaves::gerar();
+        $cliente = $this->clienteComHandler(static function (RequestInterface $r): never {
+            throw new \InvalidArgumentException('falha estranha');
+        }, $chave);
+        try {
+            self::listar($cliente);
+            self::fail('Era esperada uma exceção');
+        } catch (\Throwable $erro) {
+            self::assertInstanceOf(\InvalidArgumentException::class, $erro);
+            self::semSegredos($erro, $chave);
+        }
+    }
+
+    #[Test]
+    public function excecao_alheia_ao_transporte_na_chamada_sai_sem_segredos_no_rastro(): void
+    {
+        $chave = Chaves::gerar();
+        $cliente = $this->clienteComHandler(static function (RequestInterface $r) {
+            if ($r->getUri()->getPath() === '/v1/oauth/token') {
+                return new \GuzzleHttp\Psr7\Response(200, ['Content-Type' => 'application/json'], '{"access_token":"tok-secreto-9","expires_in":60}');
+            }
+            throw new \InvalidArgumentException('falha estranha');
+        }, $chave);
+        try {
+            self::listar($cliente);
+            self::fail('Era esperada uma exceção');
+        } catch (\Throwable $erro) {
+            self::assertInstanceOf(\InvalidArgumentException::class, $erro);
+            self::semSegredos($erro, $chave, 'tok-secreto-9');
+        }
+    }
+
+    #[Test]
+    public function expires_in_decimal_do_JSON_e_aceito(): void
+    {
+        $chave = Chaves::gerar();
+        $cache = new ArrayCache();
+        $cliente = new PpidClient(new PpidClientOptions(chave: $chave['chave'], urlBase: 'http://127.0.0.1:1', cache: $cache, relogio: new RelogioFalso(), http: new Client(['handler' => static function (RequestInterface $r) {
+            $corpo = $r->getUri()->getPath() === '/v1/oauth/token' ? '{"access_token":"tok-1","expires_in":60.0}' : '{"itens":[]}';
+            return \GuzzleHttp\Promise\Create::promiseFor(new \GuzzleHttp\Psr7\Response(200, ['Content-Type' => 'application/json'], $corpo));
+        }])));
+        self::listar($cliente);
+        self::assertSame(50, array_values($cache->ttls)[0]);
+    }
+
     // ---- cache PSR-16 ----
 
     #[Test]
@@ -584,13 +651,16 @@ final class NucleoTest extends TestCase
     }
 
     #[Test]
-    public function cache_usa_a_chave_ppid_sdk_token_com_o_id_e_o_SHA_256_da_chave_e_TTL_de_expires_in_menos_10s(): void
+    public function cache_usa_a_chave_ppid_sdk_token_com_40_hex_do_SHA_256_de_id_e_chave_e_TTL_de_expires_in_menos_10s(): void
     {
         $cache = new ArrayCache();
         [, $chave, $cliente] = $this->montar(self::LISTA + ['POST /v1/oauth/token' => [Servidor::token(60)]], ['cache' => $cache]);
         self::listar($cliente);
-        $esperada = "ppid-sdk.token.{$chave['clientId']}." . hash('sha256', $chave['chave']);
+        $esperada = 'ppid-sdk.token.' . substr(hash('sha256', "{$chave['clientId']}:{$chave['chave']}"), 0, 40);
         self::assertSame([$esperada], $cache->chaves());
+        self::assertLessThanOrEqual(64, strlen($esperada));
+        self::assertMatchesRegularExpression('/^ppid-sdk.token.[0-9a-f]{40}$/', $esperada);
+        self::assertStringNotContainsString($chave['clientId'], $esperada);
         self::assertSame(50, $cache->ttls[$esperada]);
     }
 
