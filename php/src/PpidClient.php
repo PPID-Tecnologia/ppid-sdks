@@ -107,7 +107,7 @@ final class PpidClient implements \JsonSerializable
         $this->interno = new NucleoInterno($urlBase, $opcoes->timeoutMs, $opcoes->maxRetentativas, $relogio, $logger, $provedor, $http);
         // Uma instância de cada fachada por cliente: elas guardam os ids recém-criados (janela de propagação) e as
         // expirações das sessões de liveness abertas.
-        $this->dossies = new Dossies($this->api, $this->interno);
+        $this->dossies = new Dossies($this->api, $this->interno, $adaptador);
         $this->facematch = new Facematch($this->api, $this->interno);
         $this->livenessPassiva = new LivenessPassiva($this->api, $this->interno);
         $this->liveness = new Liveness($this->api, $this->interno);

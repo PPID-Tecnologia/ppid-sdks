@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace Ppid\Sdk\Produtos;
 
+use GuzzleHttp\Psr7\Utils;
+use Microsoft\Kiota\Abstractions\RequestAdapter;
 use Ppid\Sdk\Gerado\Models\AdmitDossierDto;
-use Ppid\Sdk\Gerado\Models\AdmitDossierDto_inputs;
 use Ppid\Sdk\Gerado\Models\DossierDto;
 use Ppid\Sdk\Gerado\Models\DossierResultDto;
 use Ppid\Sdk\Gerado\PpidApi;
@@ -22,7 +23,7 @@ final class Dossies implements \JsonSerializable
     public const PRAZO_DOSSIE_MS = 150_000;
 
     /** @internal Criada pelo `PpidClient`. */
-    public function __construct(private readonly PpidApi $api, private readonly NucleoInterno $interno)
+    public function __construct(private readonly PpidApi $api, private readonly NucleoInterno $interno, private readonly RequestAdapter $adaptador)
     {
     }
 
@@ -30,20 +31,28 @@ final class Dossies implements \JsonSerializable
      * Admite um dossiê (`POST /v1/dossies`).
      *
      * @param string $produtoId `prd_…` de um produto de dossiê habilitado.
-     * @param array<string, mixed> $entradas Entradas do produto, como no corpo da API (`inputs`).
+     * @param array<string, mixed> $entradas Entradas do produto, como no corpo da API (`inputs`), enviadas como o
+     *        `JSON.stringify` do SDK TypeScript: array associativo ⇒ objeto, lista ⇒ lista (`[]` ⇒ lista vazia),
+     *        `new \stdClass()` ou `ArrayObject` vazio ⇒ objeto vazio `{}`; aninhamento livre.
      * @param string|null $chaveIdempotencia Repetir com a mesma chave devolve o mesmo dossiê. Sem ela o SDK gera uma.
      * @param string|null $cenarioSandbox Só sandbox (`X-Sandbox-Scenario`), ex.: `completo`.
-     * @throws PpidError
+     * @throws PpidError `ENTRADAS_INVALIDAS` antes de qualquer chamada (lista no lugar do mapa, NaN/INF, texto que não é
+     *         UTF-8); ou o erro da API
      */
     public function criar(string $produtoId, array $entradas, ?string $chaveIdempotencia = null, ?string $cenarioSandbox = null): DossierDto
     {
-        $inputs = new AdmitDossierDto_inputs();
-        $inputs->setAdditionalData($entradas);
-        $corpo = new AdmitDossierDto();
-        $corpo->setProductId($produtoId);
-        $corpo->setInputs($inputs);
+        $json = self::corpoCriacao($produtoId, $entradas);
+        // O serializador JSON do Kiota PHP perde listas vazias (e, dentro de objeto, chega a gerar JSON inválido): o
+        // corpo sai do json_encode, e a requisição continua a do cliente gerado (rota, cabeçalhos, cadeia do núcleo).
+        $base = new AdmitDossierDto();
+        $base->setProductId($produtoId);
         $config = new DossiesRequestBuilderPostRequestConfiguration(Comum::cabecalhosCriacao($chaveIdempotencia, $cenarioSandbox));
-        return Comum::exigir($this->api->v1()->dossies()->post($corpo, $config)->wait(), 'a criação do dossiê');
+        $requisicao = $this->api->v1()->dossies()->toPostRequestInformation($base, $config);
+        $requisicao->setStreamContent(Utils::streamFor($json), 'application/json');
+        return Comum::exigir(
+            $this->adaptador->sendAsync($requisicao, [DossierDto::class, 'createFromDiscriminatorValue'])->wait(),
+            'a criação do dossiê',
+        );
     }
 
     /** @throws PpidError */
@@ -105,6 +114,33 @@ final class Dossies implements \JsonSerializable
     public function cancelar(string $id): DossierDto
     {
         return Comum::exigir($this->api->v1()->dossies()->byDossierId($id)->cancel()->post()->wait(), 'o cancelamento do dossiê');
+    }
+
+    /**
+     * `{"productId":…,"inputs":…}` como o `JSON.stringify` do TS: sem escapar `/` nem Unicode, `[]` vira lista vazia e
+     * entradas vazias viram `{}`.
+     *
+     * @param array<string, mixed> $entradas
+     */
+    private static function corpoCriacao(string $produtoId, array $entradas): string
+    {
+        if ($entradas !== [] && array_is_list($entradas)) {
+            throw self::entradasInvalidas('precisam ser um mapa nome ⇒ valor, não uma lista');
+        }
+        try {
+            return json_encode(
+                ['productId' => $produtoId, 'inputs' => $entradas === [] ? new \stdClass() : $entradas],
+                JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
+            );
+        } catch (\JsonException $erro) {
+            // Só o tipo do problema; os valores (dados pessoais) ficam fora da mensagem.
+            throw self::entradasInvalidas('não viram JSON (' . $erro->getMessage() . ')');
+        }
+    }
+
+    private static function entradasInvalidas(string $motivo): PpidError
+    {
+        return new PpidError(0, 'ENTRADAS_INVALIDAS', 'Entradas inválidas', "As entradas do dossiê $motivo.", false);
     }
 
     /** @return array<string, never> */

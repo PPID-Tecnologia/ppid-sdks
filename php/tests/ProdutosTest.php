@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ppid\Sdk\Testes;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Ppid\Sdk\ErroCampo;
@@ -225,6 +226,41 @@ final class ProdutosTest extends TestCase
         self::assertMatchesRegularExpression('/^[0-9a-f-]{36}$/', $criacao['cabecalhos']['idempotency-key']);
         self::assertSame('completo', $criacao['cabecalhos']['x-sandbox-scenario']);
         self::assertSame(self::ordenado(['productId' => 'prd_x', 'inputs' => ['cpf' => '12345678909', 'dados' => ['nome' => 'Fulano']]]), self::ordenado(self::corpo($criacao)));
+    }
+
+    /** @return iterable<string, array{mixed, string}> entradas ⇒ `inputs` que o TS mandaria (`JSON.stringify`) */
+    public static function entradasFieis(): iterable
+    {
+        yield 'lista vazia no topo' => [['cpf' => '1', 'l' => []], '{"cpf":"1","l":[]}'];
+        yield 'só lista vazia dentro de objeto' => [['o' => ['l' => []]], '{"o":{"l":[]}}'];
+        yield 'lista vazia ao lado de campo em objeto' => [['o' => ['a' => 1, 'l' => []]], '{"o":{"a":1,"l":[]}}'];
+        yield 'objeto vazio por stdClass' => [['o' => new \stdClass(), 'r' => ['from' => 1.0, 'to' => 2.5]], '{"o":{},"r":{"from":1,"to":2.5}}'];
+        yield 'objeto vazio por ArrayObject' => [['o' => new \ArrayObject()], '{"o":{}}'];
+        yield 'entradas vazias' => [[], '{}'];
+        yield 'listas de objetos, de listas e texto não ASCII' => [['m' => [['a' => []], [1, 'x/y']], 'nome' => 'João'], '{"m":[{"a":[]},[1,"x/y"]],"nome":"João"}'];
+    }
+
+    #[Test]
+    #[DataProvider('entradasFieis')]
+    public function criar_envia_as_entradas_como_o_TS_com_listas_vazias_e_objetos_aninhados(array $entradas, string $inputs): void
+    {
+        [$srv, , $cliente] = $this->montar(['POST /v1/dossies' => [Servidor::json(201, self::dossie('admitted', null))]]);
+        $cliente->dossies()->criar(produtoId: 'prd_x', entradas: $entradas);
+        $criacao = $srv->doCaminho('POST', '/v1/dossies')[0];
+        self::assertSame('{"productId":"prd_x","inputs":' . $inputs . '}', $criacao['corpo']);
+        json_decode($criacao['corpo'], flags: JSON_THROW_ON_ERROR);
+        self::assertStringStartsWith('application/json', $criacao['cabecalhos']['content-type']);
+    }
+
+    #[Test]
+    public function entradas_que_nao_sao_mapa_nem_viram_JSON_falham_antes_da_rede(): void
+    {
+        [$srv, , $cliente] = $this->montar([]);
+        foreach ([['a', 'b'], ['x' => NAN], ['x' => "\xff"]] as $entradas) {
+            $erro = self::ppidError(fn () => $cliente->dossies()->criar(produtoId: 'prd_x', entradas: $entradas));
+            self::assertSame('ENTRADAS_INVALIDAS', $erro->code);
+        }
+        self::assertCount(0, $srv->chamadas());
     }
 
     #[Test]
