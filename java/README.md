@@ -11,7 +11,7 @@ SDK de **servidor** da PPID para Java 17+. Troca a chave de API por token, renov
 <dependency>
   <groupId>br.com.ppid</groupId>
   <artifactId>ppid-sdk</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
 </dependency>
 ```
 

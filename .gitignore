@@ -6,6 +6,8 @@ obj/
 dist/
 *.kiota.log
 nupkg/
+# cópia da LICENSE da raiz feita pelo prepack do pacote npm
+typescript/LICENSE
 
 # variáveis locais (chaves)
 .env

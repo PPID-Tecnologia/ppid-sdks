@@ -88,3 +88,53 @@ jobs:
             8.0.x
             10.0.x
       - run: dotnet test Ppid.Sdk.sln --configuration Release
+
+  php:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3', '8.4']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: composer:v2
+      # Biblioteca: sem composer.lock versionado; o install resolve as dependências a cada execução.
+      - run: composer install --no-interaction --no-progress
+      - run: composer test
+
+  go:
+    name: Go ${{ matrix.go }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ['1.26', '1.27']
+    defaults:
+      run:
+        working-directory: go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go }}
+          cache-dependency-path: |
+            go/go.sum
+            exemplos/go/go.sum
+      - run: go vet ./...
+      - name: gofmt
+        run: |
+          nao_formatados="$(gofmt -l .)"
+          if [ -n "$nao_formatados" ]; then
+            echo "Arquivos fora do gofmt:"
+            echo "$nao_formatados"
+            exit 1
+          fi
+      - run: go test -race ./...
+      - name: Exemplo compila
+        working-directory: exemplos/go
+        run: go build -o /dev/null ./dossie

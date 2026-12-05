@@ -6,7 +6,7 @@
 
   <groupId>br.com.ppid</groupId>
   <artifactId>ppid-sdk</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
   <packaging>jar</packaging>
   <name>PPID SDK</name>
   <description>SDK Java da API da PPID: recebe só a chave de API; troca por token, repete com segurança e devolve PpidError.</description>

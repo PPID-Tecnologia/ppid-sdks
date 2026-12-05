@@ -1,12 +1,14 @@
 # Lançamento dos SDKs
 
-As três linguagens saem juntas, com o mesmo número de versão (`X.Y.Z`). Mudança que quebra o contrato da API sobe a versão maior.
+As cinco linguagens saem juntas, com o mesmo número de versão (`X.Y.Z`). Mudança que quebra o contrato da API sobe a versão maior.
 
 | Linguagem | Pacote | Registro |
 | --- | --- | --- |
 | TypeScript | `@ppid-tecnologia/sdk` | npm |
 | Java | `br.com.ppid:ppid-sdk` | Maven Central |
 | .NET | `Ppid.Sdk` | NuGet |
+| PHP | `ppid-tecnologia/sdk` | Packagist (lê a tag `vX.Y.Z`) |
+| Go | `github.com/PPID-Tecnologia/ppid-sdks/go` | proxy do Go (lê a tag `go/vX.Y.Z`) |
 
 ## O que precisa existir antes do primeiro lançamento (responsabilidade da PPID)
 
@@ -33,6 +35,16 @@ Nada disso é criado pelo repositório nem pelo Claude; é conta, domínio e seg
    ```
    A senha da chave vira o segredo `GPG_SENHA`. Publique a chave pública também em `keys.openpgp.org`.
 
+### Packagist (PHP)
+1. Conta em packagist.org, entrando pelo GitHub (*Login with GitHub*), com acesso de administrador à organização `PPID-Tecnologia`.
+2. *Submit* com a URL do repositório: `https://github.com/PPID-Tecnologia/ppid-sdks`. O Packagist lê o `composer.json` da raiz e cria o pacote `ppid-tecnologia/sdk`.
+3. Conferir a atualização automática: na página do pacote não pode aparecer o aviso de pacote sem atualização automática. Com a conta ligada ao GitHub, o Packagist instala sozinho o webhook no repositório; confira em *Settings > Webhooks* do GitHub um hook para `https://packagist.org/api/github` com entregas recentes com sucesso. Se faltar, siga as instruções de *GitHub Hook Sync* do perfil no Packagist.
+
+Não há segredo nem job de publicação para o PHP: o `composer.json` não tem campo `version`, e o Packagist lê a versão da tag `vX.Y.Z`.
+
+### Go
+Nada a cadastrar. O módulo fica na subpasta `go/`, então o Go espera tags com o prefixo da pasta: o job `go-tag` do `publicar.yml` cria e envia `go/vX.Y.Z` no mesmo commit da tag `vX.Y.Z`. O `go get github.com/PPID-Tecnologia/ppid-sdks/go@vX.Y.Z` resolve essa tag pelo proxy (`proxy.golang.org`) na primeira busca; o pkg.go.dev mostra a versão em seguida.
+
 ### Segredos do repositório no GitHub (*Settings > Secrets and variables > Actions*)
 | Segredo | Para quê |
 | --- | --- |
@@ -46,7 +58,7 @@ O npm não usa segredo: o publish entra por OIDC (`id-token: write`) e sai com *
 ## Passo a passo do lançamento
 
 1. Branch limpa a partir de `main`, com o CI verde.
-2. Subir a versão nos três arquivos de uma vez:
+2. Subir a versão nos três arquivos que a declaram (PHP e Go não têm arquivo de versão), de uma vez:
    ```
    node scripts/versao.mjs 1.0.0
    ```
@@ -58,14 +70,14 @@ O npm não usa segredo: o publish entra por OIDC (`id-token: write`) e sai com *
    git tag v1.0.0
    git push origin v1.0.0
    ```
-6. O workflow `publicar.yml` confere se a tag bate com os três arquivos (senão aborta), roda os testes e publica npm, NuGet e Maven Central. Acompanhe na aba *Actions*.
-7. Conferir nos registros (npm leva segundos; Maven Central de alguns minutos a algumas horas) e criar a *Release* no GitHub com as notas.
+6. O workflow `publicar.yml` confere se a tag bate com os três arquivos (senão aborta), roda os testes das cinco linguagens e publica npm, NuGet e Maven Central, além de criar e enviar a tag `go/vX.Y.Z` (job `go-tag`). O Packagist atualiza sozinho pela tag `vX.Y.Z` (webhook). Acompanhe na aba *Actions*.
+7. Conferir nos registros (npm e Packagist levam segundos; Maven Central de alguns minutos a algumas horas; Go: `go list -m github.com/PPID-Tecnologia/ppid-sdks/go@vX.Y.Z`) e criar a *Release* no GitHub com as notas.
 
 ### Recuperação quando um registro falha
 
-Versão publicada é imutável em npm, NuGet e Maven Central: **nunca mova nem reutilize a tag** e nunca tente republicar o mesmo número com conteúdo diferente.
+Versão publicada é imutável em npm, NuGet, Maven Central, Packagist e no proxy do Go (que guarda o conteúdo da primeira busca): **nunca mova nem reutilize a tag** (nem a `go/vX.Y.Z`) e nunca tente republicar o mesmo número com conteúdo diferente.
 
-- Falha transitória (rede, indisponibilidade do registro, credencial): em *Actions*, abra a execução e use **Re-run failed jobs**. Só os jobs que falharam repetem; o NuGet usa `--skip-duplicate`, então repetir é seguro. Os testes das três linguagens rodam antes de qualquer publicação (job `testar`), de modo que o que sobra de falha é externo.
+- Falha transitória (rede, indisponibilidade do registro, credencial): em *Actions*, abra a execução e use **Re-run failed jobs**. Só os jobs que falharam repetem; o NuGet usa `--skip-duplicate` e o `go-tag` segue sem erro se a `go/vX.Y.Z` já existe no mesmo commit (e falha se existir em outro), então repetir é seguro. Os testes das cinco linguagens rodam antes de qualquer publicação (job `testar`), de modo que o que sobra de falha é externo.
 - Defeito no código descoberto depois de um registro já ter publicado: a correção sai como `X.Y.(Z+1)` com nova tag; o que ficou faltando na versão anterior se publica pelo caminho manual abaixo, a partir da tag antiga.
 
 ### Primeiro lançamento (primeira tag, por exemplo `v0.1.0`)
@@ -130,3 +142,10 @@ export MAVEN_GPG_PASSPHRASE='<senha da chave>'
 mvn -Prelease -DskipTests deploy
 ```
 O perfil `release` gera os jars de fontes e Javadoc, assina tudo e envia ao Central (`autoPublish`). Sem o perfil, `mvn test` e `mvn package` não mudam.
+
+### PHP e Go
+O PHP não tem publicação manual: o Packagist lê a tag `vX.Y.Z` (se o webhook falhou, use *Update* na página do pacote). Para o Go, se o job `go-tag` não rodou, crie a tag no mesmo commit da `vX.Y.Z`:
+```
+git tag go/v1.0.0 v1.0.0^{commit}
+git push origin refs/tags/go/v1.0.0
+```
