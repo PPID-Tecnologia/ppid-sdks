@@ -203,6 +203,6 @@ d, err := cliente.Dossies().Aguardar(ctx, id, ppid.Prazo(20*time.Second))
 
 `go test ./...` roda os testes unitários. `go test -tags e2e ./e2e/` roda contra a sandbox real e **falha** se faltar `PPID_SDK_TEST_KEY` (chave `sbx_key_`), `PPID_SDK_TEST_PRODUTO` ou `PPID_SDK_TEST_ENTRADAS` (JSON). `PPID_SDK_TEST_ENTRADAS` é um objeto JSON com os nomes das entradas do produto e os valores no formato que o produto declara, ex.: `{"cnpj":"12345678000190"}` (CNPJ/CPF só com dígitos).
 
-Um exemplo completo está em [`exemplos/go/dossie`](../exemplos/go/dossie/main.go).
+Um exemplo completo está em [`exemplos/go/dossie`](https://github.com/PPID-Tecnologia/ppid-sdks/blob/main/exemplos/go/dossie/main.go).
 
 Licença Apache-2.0.

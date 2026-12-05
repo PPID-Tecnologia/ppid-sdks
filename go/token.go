@@ -131,7 +131,7 @@ func (p *provedorToken) trocar(ctx context.Context) (string, time.Time, error) {
 				AccessToken *string  `json:"access_token"`
 				ExpiresIn   *float64 `json:"expires_in"`
 			}
-			if json.Unmarshal(corpo, &t) != nil || t.AccessToken == nil || t.ExpiresIn == nil {
+			if json.Unmarshal(corpo, &t) != nil || t.AccessToken == nil || t.ExpiresIn == nil || *t.ExpiresIn < 0 {
 				return "", time.Time{}, &Error{Status: resp.status, Code: "RESPOSTA_INVALIDA", Title: "Resposta de token inválida",
 					Detail: "A troca de token não devolveu access_token e expires_in."}
 			}

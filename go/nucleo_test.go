@@ -241,6 +241,16 @@ func TestC06_TrocaCom401InvalidClientNaoRepete(t *testing.T) {
 	igual(t, 0, len(c.srv.DoCaminho("GET", "/v1/dossies")), "chamadas")
 }
 
+func TestTrocaComExpiresInNegativoViraRespostaInvalida(t *testing.T) {
+	c := montar(t, lista, nil, func(_ ensaio.Chamada, w http.ResponseWriter, _ *http.Request, _ int) {
+		ensaio.JSON(w, 200, map[string]any{"access_token": "tok-1", "expires_in": -5})
+	})
+	erro := falha(t, c.listar(context.Background()))
+	igual(t, "RESPOSTA_INVALIDA", erro.Code, "code")
+	igual(t, 200, erro.Status, "status")
+	igual(t, 0, len(c.srv.DoCaminho("GET", "/v1/dossies")), "chamadas")
+}
+
 func TestC06_TrocaCom403EnvironmentNotAllowedNaoRepete(t *testing.T) {
 	c := montar(t, lista, nil, func(_ ensaio.Chamada, w http.ResponseWriter, _ *http.Request, _ int) {
 		ensaio.Problema(w, 403, map[string]any{"code": "ENVIRONMENT_NOT_ALLOWED"}, nil)
