@@ -18366,6 +18366,7 @@ export const CasoLeituraDocumentoDto_desfechoObject = {
     Multiplos_documentos: "multiplos_documentos",
     Falha_tecnica: "falha_tecnica",
     Expirada: "expirada",
+    OpenapiJsonNullSentinelValue2BF936000FE44250987AE5DDB203E464: "openapi-json-null-sentinel-value-2BF93600-0FE4-4250-987A-E5DDB203E464",
 } as const;
 export const CasoLeituraDocumentoDto_estadoObject = {
     Processando: "processando",
@@ -18379,6 +18380,7 @@ export const CasoLeituraDocumentoDto_motivoObject = {
     Reflexo: "reflexo",
     Resolucao: "resolucao",
     Corte: "corte",
+    OpenapiJsonNullSentinelValue2BF936000FE44250987AE5DDB203E464: "openapi-json-null-sentinel-value-2BF93600-0FE4-4250-987A-E5DDB203E464",
 } as const;
 export const CasoLeituraDocumentoDto_obrigatoriosAusentesObject = {
     Nome: "nome",
@@ -18437,6 +18439,7 @@ export const CasoLeituraDocumentoDto_tipoObject = {
     Rg: "rg",
     Certidao_nascimento: "certidao_nascimento",
     Rnm: "rnm",
+    OpenapiJsonNullSentinelValue2BF936000FE44250987AE5DDB203E464: "openapi-json-null-sentinel-value-2BF93600-0FE4-4250-987A-E5DDB203E464",
 } as const;
 export const CasoLinhaDoTempoDto_decididoPorObject = {
     Politica: "politica",

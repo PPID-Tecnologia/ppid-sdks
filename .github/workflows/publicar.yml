@@ -1,7 +1,9 @@
 name: Publicar
 
-# Dispara na tag vX.Y.Z. As três linguagens saem juntas, com o mesmo número de versão.
-# Ordem: conferir (tag, versão) -> testar (as três suítes) -> publicar (npm, NuGet, Maven em paralelo).
+# Dispara na tag vX.Y.Z. As cinco linguagens saem juntas, com o mesmo número de versão.
+# Ordem: conferir (tag, versão) -> testar (as cinco suítes) -> publicar (npm, NuGet, Maven e a tag go/vX.Y.Z em paralelo).
+# PHP: o Packagist lê a tag vX.Y.Z pelo webhook do GitHub; nada a publicar daqui.
+# Go: o proxy do Go lê a tag go/vX.Y.Z (módulo na subpasta go/), criada pelo job go-tag no mesmo commit.
 on:
   push:
     tags: ['v*']
@@ -31,14 +33,14 @@ jobs:
             echo "A tag não aponta para um commit alcançável a partir de main; não publico código não revisado."
             exit 1
           fi
-      - name: A tag tem de bater com package.json, pom.xml e Ppid.Sdk.csproj
+      - name: A tag tem de bater com package.json, pom.xml e Ppid.Sdk.csproj (PHP e Go não têm arquivo de versão)
         env:
           TAG: ${{ github.ref_name }}
         run: node scripts/versao.mjs --conferir "${TAG#v}"
       - run: node --test scripts/*.test.mjs
 
   testar:
-    name: Testar as três linguagens
+    name: Testar as cinco linguagens
     needs: conferir
     runs-on: ubuntu-latest
     steps:
@@ -61,6 +63,17 @@ jobs:
           dotnet-version: |
             8.0.x
             10.0.x
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          coverage: none
+          tools: composer:v2
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: |
+            go/go.sum
+            exemplos/go/go.sum
       - name: TypeScript
         working-directory: typescript
         run: |
@@ -77,6 +90,45 @@ jobs:
         run: |
           dotnet test dotnet/Ppid.Sdk.sln --configuration Release
           dotnet pack dotnet/src/Ppid.Sdk/Ppid.Sdk.csproj --configuration Release --output "$RUNNER_TEMP/nupkg"
+      - name: PHP (8.2, a menor suportada)
+        run: |
+          composer install --no-interaction --no-progress
+          composer test
+      - name: Go (vet, gofmt, testes com -race e exemplo)
+        working-directory: go
+        run: |
+          go vet ./...
+          nao_formatados="$(gofmt -l .)"
+          if [ -n "$nao_formatados" ]; then
+            echo "Arquivos fora do gofmt:"
+            echo "$nao_formatados"
+            exit 1
+          fi
+          go test -race ./...
+          (cd ../exemplos/go && go build -o /dev/null ./dossie)
+
+  go-tag:
+    name: Tag do módulo Go (go/vX.Y.Z)
+    needs: [conferir, testar]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # criar e enviar a tag go/vX.Y.Z
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Reexecução segura: se go/vX.Y.Z já existe no mesmo commit, segue sem erro; em outro commit, falha (tag nunca se move).
+      - name: Criar e enviar go/${{ github.ref_name }}
+        run: |
+          if existente="$(git rev-parse -q --verify "refs/tags/go/${GITHUB_REF_NAME}^{commit}")"; then
+            if [ "$existente" = "$GITHUB_SHA" ]; then
+              echo "go/${GITHUB_REF_NAME} já existe em ${GITHUB_SHA}; nada a fazer."
+              exit 0
+            fi
+            echo "go/${GITHUB_REF_NAME} já existe em ${existente}, não em ${GITHUB_SHA}; não movo tag publicada."
+            exit 1
+          fi
+          git tag "go/${GITHUB_REF_NAME}" "${GITHUB_SHA}" && git push origin "refs/tags/go/${GITHUB_REF_NAME}"
 
   npm:
     name: npm

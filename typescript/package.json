@@ -1,6 +1,6 @@
 {
   "name": "@ppid-tecnologia/sdk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "SDK de servidor da PPID: troca a chave de API por token, repete com segurança e mapeia erros.",
   "license": "Apache-2.0",
   "repository": {
@@ -32,9 +32,11 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "LICENSE"
   ],
   "scripts": {
+    "prepack": "node -e \"require('node:fs').copyFileSync('../LICENSE', 'LICENSE')\"",
     "build": "tsup",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

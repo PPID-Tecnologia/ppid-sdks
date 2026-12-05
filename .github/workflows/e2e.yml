@@ -77,3 +77,41 @@ jobs:
           PPID_SDK_TEST_PRODUTO: ${{ secrets.PPID_SDK_TEST_PRODUTO }}
           PPID_SDK_TEST_ENTRADAS: ${{ secrets.PPID_SDK_TEST_ENTRADAS }}
         run: dotnet test dotnet/tests/Ppid.Sdk.E2E --configuration Release
+
+  php:
+    name: e2e PHP
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+          tools: composer:v2
+      - run: composer install --no-interaction --no-progress
+      - name: e2e
+        env:
+          PPID_SDK_TEST_KEY: ${{ secrets.PPID_SDK_TEST_KEY }}
+          PPID_SDK_TEST_PRODUTO: ${{ secrets.PPID_SDK_TEST_PRODUTO }}
+          PPID_SDK_TEST_ENTRADAS: ${{ secrets.PPID_SDK_TEST_ENTRADAS }}
+        run: composer run-script test:e2e
+
+  go:
+    name: e2e Go
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      # Build tag "e2e": fora do "go test ./..." do CI.
+      - name: e2e
+        env:
+          PPID_SDK_TEST_KEY: ${{ secrets.PPID_SDK_TEST_KEY }}
+          PPID_SDK_TEST_PRODUTO: ${{ secrets.PPID_SDK_TEST_PRODUTO }}
+          PPID_SDK_TEST_ENTRADAS: ${{ secrets.PPID_SDK_TEST_ENTRADAS }}
+        run: go test -tags e2e -count=1 ./e2e/

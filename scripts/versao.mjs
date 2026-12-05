@@ -11,8 +11,9 @@ export const ARQUIVOS = {
   nuget: 'dotnet/src/Ppid.Sdk/Ppid.Sdk.csproj',
 };
 
-// semver 2.0 (sem prefixo "v"; o workflow tira o "v" da tag antes de chamar)
-const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
+// semver 2.0 sem metadados de build (sem prefixo "v"; o workflow tira o "v" da tag antes de chamar). "+build" é
+// recusado: a tag go/vX.Y.Z+x não é versão válida de módulo Go.
+const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?$/;
 
 // Cada padrão casa a versão do PRÓPRIO projeto (não de dependências).
 const PADROES = {
@@ -37,7 +38,7 @@ function principal(args) {
   const conferir = args[0] === '--conferir';
   const versao = conferir ? args[1] : args[0];
   if (!versao || !SEMVER.test(versao)) {
-    console.error(`versão inválida: ${JSON.stringify(versao ?? '')} (esperado X.Y.Z, sem prefixo "v")`);
+    console.error(`versão inválida: ${JSON.stringify(versao ?? '')} (esperado X.Y.Z, sem prefixo "v" nem "+build")`);
     process.exit(1);
   }
   const textos = Object.fromEntries(
