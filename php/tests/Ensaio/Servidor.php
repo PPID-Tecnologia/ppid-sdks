@@ -135,6 +135,22 @@ final class Servidor
         return self::json($status, array_merge(['type' => 'about:blank', 'title' => "Erro $status", 'status' => $status], $campos), $cabecalhos, 'application/problem+json');
     }
 
+    /**
+     * Corpo binário (ex.: PDF), sem passar pelo JSON do roteiro como texto.
+     *
+     * @param array<string, string> $cabecalhos
+     */
+    public static function binario(int $status, string $bytes, string $tipo = 'application/pdf', array $cabecalhos = []): array
+    {
+        return ['tipo' => 'responder', 'status' => $status, 'cabecalhos' => ['Content-Type' => $tipo] + $cabecalhos, 'corpoBase64' => base64_encode($bytes)];
+    }
+
+    /** Cabeçalhos e os `$primeiros` bytes do corpo, pausa de `$pausaMs`, depois o resto. */
+    public static function lento(int $status, string $bytes, int $primeiros, int $pausaMs, string $tipo = 'application/pdf'): array
+    {
+        return ['tipo' => 'lento', 'status' => $status, 'cabecalhos' => ['Content-Type' => $tipo], 'corpoBase64' => base64_encode($bytes), 'primeiros' => $primeiros, 'pausaMs' => $pausaMs];
+    }
+
     public static function token(int $expiresIn = 60): array
     {
         return ['tipo' => 'token', 'expiresIn' => $expiresIn];

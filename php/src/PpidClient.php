@@ -25,6 +25,10 @@ use Ppid\Sdk\Nucleo\ProvedorToken;
 use Ppid\Sdk\Nucleo\RelogioSistema;
 use Ppid\Sdk\Nucleo\RetentativaMiddleware;
 use Ppid\Sdk\Nucleo\TokenMiddleware;
+use Ppid\Sdk\Produtos\Dossies;
+use Ppid\Sdk\Produtos\Facematch;
+use Ppid\Sdk\Produtos\Liveness;
+use Ppid\Sdk\Produtos\LivenessPassiva;
 use Psr\Http\Message\RequestInterface;
 use Psr\Log\NullLogger;
 
@@ -45,6 +49,14 @@ final class PpidClient implements \JsonSerializable
     private readonly PpidApi $api;
 
     private readonly NucleoInterno $interno;
+
+    private readonly Dossies $dossies;
+
+    private readonly Facematch $facematch;
+
+    private readonly LivenessPassiva $livenessPassiva;
+
+    private readonly Liveness $liveness;
 
     /** Confere a chave (sem rede) e monta o cliente. Chave malformada ⇒ `PpidError` `CHAVE_INVALIDA`. */
     public function __construct(PpidClientOptions $opcoes)
@@ -93,6 +105,12 @@ final class PpidClient implements \JsonSerializable
         $this->ambiente = $chave['ambiente'];
         $this->api = new PpidApi($adaptador);
         $this->interno = new NucleoInterno($urlBase, $opcoes->timeoutMs, $opcoes->maxRetentativas, $relogio, $logger, $provedor, $http);
+        // Uma instância de cada fachada por cliente: elas guardam os ids recém-criados (janela de propagação) e as
+        // expirações das sessões de liveness abertas.
+        $this->dossies = new Dossies($this->api, $this->interno);
+        $this->facematch = new Facematch($this->api, $this->interno);
+        $this->livenessPassiva = new LivenessPassiva($this->api, $this->interno);
+        $this->liveness = new Liveness($this->api, $this->interno);
     }
 
     /** `sandbox` ou `producao` (vem do prefixo da chave; só informativo). */
@@ -105,6 +123,30 @@ final class PpidClient implements \JsonSerializable
     public function api(): PpidApi
     {
         return $this->api;
+    }
+
+    /** Dossiês: criar, obter, aguardar, resultado, criarEAguardarResultado e cancelar. */
+    public function dossies(): Dossies
+    {
+        return $this->dossies;
+    }
+
+    /** FaceMatch: verificar (abre, envia as imagens e aguarda), obter, aguardar e relatorioPdf. */
+    public function facematch(): Facematch
+    {
+        return $this->facematch;
+    }
+
+    /** Liveness passiva: verificar (abre, envia a foto e aguarda), obter e aguardar. */
+    public function livenessPassiva(): LivenessPassiva
+    {
+        return $this->livenessPassiva;
+    }
+
+    /** Liveness ativa: abrirSessao, obter, aguardar e relatorioPdf. */
+    public function liveness(): Liveness
+    {
+        return $this->liveness;
     }
 
     /** @internal Partes do núcleo para as fachadas de produto; não faz parte da API estável. */

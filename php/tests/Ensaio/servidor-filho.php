@@ -9,7 +9,9 @@ declare(strict_types=1);
  *
  * Roteiro: { "METODO /caminho": [ação, ação, …] } — a n-ésima chamada daquela rota usa a n-ésima ação (a última se
  * repete). Ações: {"tipo":"responder","status":…,"cabecalhos":{…},"corpo":"…"}, {"tipo":"token","expiresIn":60}
- * (corpo com access_token `tok-<n+1>`), {"tipo":"derrubar"} (fecha sem responder), {"tipo":"pendurar"} (não responde).
+ * (corpo com access_token `tok-<n+1>`), {"tipo":"derrubar"} (fecha sem responder), {"tipo":"pendurar"} (não responde),
+ * {"tipo":"lento","status":…,"corpoBase64":"…","primeiros":n,"pausaMs":ms} (cabeçalhos e n bytes, pausa, o resto).
+ * `corpoBase64` também vale em "responder", para corpo binário.
  */
 
 [$arquivoRoteiro, $arquivoRegistro] = [$argv[1], $argv[2]];
@@ -169,8 +171,31 @@ while (true) {
                 fclose($sock);
                 unset($conexoes[$id]);
                 break;
+            case 'lento':
+                // Cabeçalhos e o começo do corpo, uma pausa, depois o resto (prazo que só deve valer até os cabeçalhos).
+                $corpoLento = base64_decode($acao['corpoBase64']);
+                $texto = "HTTP/1.1 {$acao['status']} X\r\n";
+                foreach (($acao['cabecalhos'] ?? []) + ['Content-Length' => (string) strlen($corpoLento), 'Connection' => 'close'] as $nomeCab => $valorCab) {
+                    $texto .= "$nomeCab: $valorCab\r\n";
+                }
+                stream_set_blocking($sock, true);
+                @fwrite($sock, $texto . "\r\n" . substr($corpoLento, 0, $acao['primeiros']));
+                fflush($sock);
+                usleep($acao['pausaMs'] * 1000);
+                $resto = substr($corpoLento, $acao['primeiros']);
+                for ($enviado = 0; $enviado < strlen($resto);) {
+                    $n = @fwrite($sock, substr($resto, $enviado));
+                    if ($n === false || $n === 0) {
+                        break;
+                    }
+                    $enviado += $n;
+                }
+                fclose($sock);
+                unset($conexoes[$id]);
+                break;
             default:
-                escrever($sock, $acao['status'], $acao['cabecalhos'] ?? [], $acao['corpo'] ?? '');
+                $corpoResposta = isset($acao['corpoBase64']) ? base64_decode($acao['corpoBase64']) : ($acao['corpo'] ?? '');
+                escrever($sock, $acao['status'], $acao['cabecalhos'] ?? [], $corpoResposta);
                 fclose($sock);
                 unset($conexoes[$id]);
         }
