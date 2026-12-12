@@ -81,6 +81,16 @@ $resultado = $ppid->liveness()->aguardar($sessao->id); // prazo padrão: expiraE
 echo $resultado->getEstado()?->value();
 ```
 
+A liveness passiva também pode ser feita pela página hospedada: `abrirCaptura` abre a operação e devolve só `id`, `captureUrl` e `expiraEm` (o `uploadToken` e o token de captura nunca saem do SDK). A página envia a foto; o servidor só espera o resultado.
+
+```php
+$captura = $ppid->livenessPassiva()->abrirCaptura(returnUrl: 'https://seusite.com.br/volta');
+// responda ao app/navegador só com $captura->captureUrl
+
+$resultado = $ppid->livenessPassiva()->aguardar($captura->id); // prazo padrão: expiraEm + 30 s
+echo $resultado->getDesfecho()?->value();
+```
+
 ## Webhooks
 
 Passe o corpo **cru** (o texto exato recebido, sem decodificar e recodificar) e os cabeçalhos. Assinatura errada, timestamp com mais de 5 minutos, cabeçalho ausente ou corpo que não seja um objeto JSON (um valor escalar, por exemplo) lançam `WebhookInvalido`.

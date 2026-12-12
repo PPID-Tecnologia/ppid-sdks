@@ -23,12 +23,64 @@ final class LivenessPassiva implements \JsonSerializable
     /** Prazo padrão da espera pelo resultado, em ms (60 s). */
     public const PRAZO_LIVENESS_PASSIVA_MS = 60_000;
 
+    /** Folga sobre `expiraEm` no prazo padrão de {@see aguardar()} para captura aberta por este cliente, em ms (30 s). */
+    public const FOLGA_LIVENESS_PASSIVA_MS = 30_000;
+
+    /** @var array<string, int> id da operação aberta por {@see abrirCaptura()} ⇒ `expiraEm` em ms; vencidas saem a cada abertura */
+    private array $expiracoes = [];
+
     private readonly IdsRecentes $recentes;
 
     /** @internal Criada pelo `PpidClient`. */
     public function __construct(private readonly PpidApi $api, private readonly NucleoInterno $interno)
     {
         $this->recentes = new IdsRecentes($interno->relogio);
+    }
+
+    /**
+     * Abre a operação para a página hospedada e devolve só `id`, `captureUrl` e `expiraEm`: a pessoa faz a captura e a
+     * página envia as imagens. O `uploadToken` e o token de captura nunca saem do SDK.
+     *
+     * @param string|null $returnUrl Para onde a página de captura volta (precisa estar na lista de URLs de retorno).
+     * @param string|null $estiloId Estilo da página de captura criado no portal.
+     * @param string|null $chaveIdempotencia Repetir com a mesma chave devolve a mesma operação. Sem ela o SDK gera uma.
+     * @param string|null $cenarioSandbox Só sandbox (`X-Sandbox-Scenario`), ex.: `aprovada`.
+     * @throws PpidError
+     */
+    public function abrirCaptura(
+        ?string $returnUrl = null,
+        ?string $estiloId = null,
+        ?string $chaveIdempotencia = null,
+        ?string $cenarioSandbox = null,
+    ): CapturaLivenessPassiva {
+        $corpo = new OpenLivenessPassivaDto();
+        if ($returnUrl !== null) {
+            $corpo->setReturnUrl($returnUrl);
+        }
+        if ($estiloId !== null) {
+            $corpo->setEstiloId($estiloId);
+        }
+        $config = new LivenessPassivaRequestBuilderPostRequestConfiguration(Comum::cabecalhosCriacao($chaveIdempotencia, $cenarioSandbox));
+        $passiva = $this->api->v1()->livenessPassiva();
+        $operacao = Comum::exigir(
+            Comum::esperar(static fn () => $passiva->post($corpo, $config)->wait(), 'a abertura da liveness passiva'),
+            'a abertura da liveness passiva',
+        );
+        $id = Comum::exigirId($operacao->getId(), 'a abertura da liveness passiva');
+        $captureUrl = Comum::exigirId($operacao->getCaptureUrl(), 'a abertura da liveness passiva');
+        $expiraEm = \DateTimeImmutable::createFromInterface(Comum::exigir($operacao->getExpiraEm(), 'a abertura da liveness passiva'))
+            ->setTimezone(new \DateTimeZone('UTC'));
+        // Os tokens (upload e captura) ficam só na resposta, descartada aqui.
+        unset($operacao);
+        $agora = $this->interno->relogio->agora();
+        foreach ($this->expiracoes as $chave => $ate) {
+            if ($ate + self::FOLGA_LIVENESS_PASSIVA_MS < $agora) {
+                unset($this->expiracoes[$chave]);
+            }
+        }
+        $this->expiracoes[$id] = (int) $expiraEm->format('Uv');
+        $this->recentes->registrar($id);
+        return new CapturaLivenessPassiva($id, $captureUrl, $expiraEm);
     }
 
     /**
@@ -103,19 +155,23 @@ final class LivenessPassiva implements \JsonSerializable
     /**
      * Espera `estado: concluida`.
      *
-     * @param int|null $prazoMs Padrão 60000 (60 s).
+     * @param int|null $prazoMs Padrão: até `expiraEm` + 30 s (operação aberta por {@see abrirCaptura()} deste cliente)
+     *        ou 60000 (60 s) nas demais.
      * @throws PpidTempoEsgotado
      * @throws PpidError
      */
     public function aguardar(string $id, ?int $prazoMs = null): LivenessPassivaResultadoDto
     {
+        $relogio = $this->interno->relogio;
+        $expiraEm = $this->expiracoes[$id] ?? null;
+        $prazo = $prazoMs ?? ($expiraEm !== null ? max(0, $expiraEm - $relogio->agora()) + self::FOLGA_LIVENESS_PASSIVA_MS : self::PRAZO_LIVENESS_PASSIVA_MS);
         $item = $this->api->v1()->livenessPassiva()->byId($id);
         return Aguardar::executar(
             static fn (array $opcoes) => Comum::esperar(static fn () => $item->get(new LivenessPassivaItemRequestBuilderGetRequestConfiguration(null, $opcoes))->wait(), 'a leitura da liveness passiva'),
             static fn (LivenessPassivaResultadoDto $resultado) => $resultado->getEstado()?->value() === 'concluida',
-            $prazoMs ?? self::PRAZO_LIVENESS_PASSIVA_MS,
+            $prazo,
             $id,
-            $this->interno->relogio,
+            $relogio,
             'a liveness passiva',
             fn () => $this->recentes->limite($id),
         );
