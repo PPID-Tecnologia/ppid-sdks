@@ -158,6 +158,21 @@ public class SandboxE2E : IClassFixture<AmbienteE2E>
     }
 
     [Fact]
+    public async Task E7_liveness_passiva_abre_captura()
+    {
+        var aberta = await Cliente.LivenessPassiva.AbrirCapturaAsync(new AbrirCapturaLivenessPassivaParametros { CenarioSandbox = "aprovada" });
+        // Sem imprimir a URL: o token de captura está no fragmento.
+        Assert.True(aberta.CaptureUrl.StartsWith("https://", StringComparison.Ordinal), "A CaptureUrl não começa com https://.");
+        Assert.True(aberta.CaptureUrl.Contains("#t=", StringComparison.Ordinal), "A CaptureUrl não traz o fragmento #t=.");
+        Assert.False(string.IsNullOrWhiteSpace(aberta.Id));
+        Assert.NotEqual(default, aberta.ExpiraEm);
+
+        var lida = await Cliente.LivenessPassiva.ObterAsync(aberta.Id);
+        // Ninguém capturou ainda: a operação espera o envio da página.
+        Assert.Equal(LivenessPassivaResultadoDto_estado.Aguardando_envio, lida.Estado);
+    }
+
+    [Fact]
     public async Task E6_idempotencia()
     {
         var chave = Guid.NewGuid().ToString();
