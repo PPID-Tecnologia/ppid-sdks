@@ -22,7 +22,7 @@ public class DossierDto implements AdditionalDataHolder, Parsable {
      */
     private String cancelRequestedAt;
     /**
-     * Prazo absoluto da execuo: admisso + 120 s.
+     * Prazo absoluto da execuo: admisso + 120 s, ou at 10 min no produto de longa durao.
      */
     private String deadline;
     /**
@@ -98,7 +98,7 @@ public class DossierDto implements AdditionalDataHolder, Parsable {
         return this.cancelRequestedAt;
     }
     /**
-     * Gets the deadline property value. Prazo absoluto da execuo: admisso + 120 s.
+     * Gets the deadline property value. Prazo absoluto da execuo: admisso + 120 s, ou at 10 min no produto de longa durao.
      * @return a {@link String}
      */
     @jakarta.annotation.Nullable
@@ -230,7 +230,7 @@ public class DossierDto implements AdditionalDataHolder, Parsable {
         this.cancelRequestedAt = value;
     }
     /**
-     * Sets the deadline property value. Prazo absoluto da execuo: admisso + 120 s.
+     * Sets the deadline property value. Prazo absoluto da execuo: admisso + 120 s, ou at 10 min no produto de longa durao.
      * @param value Value to set for the deadline property.
      */
     public void setDeadline(@jakarta.annotation.Nullable final String value) {

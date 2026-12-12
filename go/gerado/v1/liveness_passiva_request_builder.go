@@ -111,6 +111,7 @@ func (m *LivenessPassivaRequestBuilder) Get(ctx context.Context, requestConfigur
 // returns a ProblemDto error when the service returns a 403 status code
 // returns a ProblemDto error when the service returns a 404 status code
 // returns a ProblemDto error when the service returns a 409 status code
+// returns a ProblemDto error when the service returns a 422 status code
 // returns a ProblemDto error when the service returns a 503 status code
 func (m *LivenessPassivaRequestBuilder) Post(ctx context.Context, body i3af2b3ad16c2300c38a571c88ee9182558b042310ca0849911b2b9436cfadc40.OpenLivenessPassivaDtoable, requestConfiguration *LivenessPassivaRequestBuilderPostRequestConfiguration) (i3af2b3ad16c2300c38a571c88ee9182558b042310ca0849911b2b9436cfadc40.LivenessPassivaOperationDtoable, error) {
 	requestInfo, err := m.ToPostRequestInformation(ctx, body, requestConfiguration)
@@ -124,6 +125,7 @@ func (m *LivenessPassivaRequestBuilder) Post(ctx context.Context, body i3af2b3ad
 		"403": i3af2b3ad16c2300c38a571c88ee9182558b042310ca0849911b2b9436cfadc40.CreateProblemDtoFromDiscriminatorValue,
 		"404": i3af2b3ad16c2300c38a571c88ee9182558b042310ca0849911b2b9436cfadc40.CreateProblemDtoFromDiscriminatorValue,
 		"409": i3af2b3ad16c2300c38a571c88ee9182558b042310ca0849911b2b9436cfadc40.CreateProblemDtoFromDiscriminatorValue,
+		"422": i3af2b3ad16c2300c38a571c88ee9182558b042310ca0849911b2b9436cfadc40.CreateProblemDtoFromDiscriminatorValue,
 		"503": i3af2b3ad16c2300c38a571c88ee9182558b042310ca0849911b2b9436cfadc40.CreateProblemDtoFromDiscriminatorValue,
 	}
 	res, err := m.BaseRequestBuilder.RequestAdapter.Send(ctx, requestInfo, i3af2b3ad16c2300c38a571c88ee9182558b042310ca0849911b2b9436cfadc40.CreateLivenessPassivaOperationDtoFromDiscriminatorValue, errorMapping)

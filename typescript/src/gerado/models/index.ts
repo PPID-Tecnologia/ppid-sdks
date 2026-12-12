@@ -24,6 +24,10 @@ export interface AbrirSessaoDto extends AdditionalDataHolder, Parsable {
 }
 export interface AdmitDossierDto extends AdditionalDataHolder, Parsable {
     /**
+     * Preço confirmado; diferente do vigente ⇒ 409 PRICE_CHANGED (nada cobrado).
+     */
+    expectedPrice?: DossierPriceDto | null;
+    /**
      * Entradas declaradas pelo manifesto do produto (GET /v1/products): nome → texto, inteiro ou booleano; entrada `multiple` ⇒ lista de textos (sem repetição, cada um entre as `options` quando há); entrada `range` ⇒ intervalo `{from, to}` (ao menos um, `from ≤ to`). Entradas de configuração (`config`) são opcionais.
      */
     inputs?: AdmitDossierDto_inputs | null;
@@ -1885,7 +1889,7 @@ export interface CasoVerificacaoDto_resultado extends CasoVerificacaoResultadoDt
 export type CasoVerificacaoDto_tipo = (typeof CasoVerificacaoDto_tipoObject)[keyof typeof CasoVerificacaoDto_tipoObject];
 export interface CasoVerificacaoResultadoDto extends AdditionalDataHolder, Parsable {
     /**
-     * Código da própria verificação: o motivo do resultado da Liveness (ex.: `ataque_spoof`) ou do preparo do documento (ex.: `resolucao`); `null` nas demais.
+     * Código da própria verificação; `null` nas demais. Liveness: o motivo do resultado — na reprovação, `ataque_spoof`, `identidade_divergente`, `luz_reprovada`, `luz_parcial`, `tentativas_esgotadas` ou, na Liveness passiva, `fornecedor_reprovou` (o fornecedor da análise reprovou; conclusivo como os demais); no sandbox, sem métricas, também vem a causa da reprovação. Documento: o motivo do preparo (ex.: `resolucao`).
      */
     causa?: string | null;
     /**
@@ -5199,6 +5203,7 @@ export function deserializeIntoAbrirSessaoDto(abrirSessaoDto: Partial<AbrirSessa
 // @ts-ignore
 export function deserializeIntoAdmitDossierDto(admitDossierDto: Partial<AdmitDossierDto> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
+        "expectedPrice": n => { admitDossierDto.expectedPrice = n.getObjectValue<DossierPriceDto>(createDossierPriceDtoFromDiscriminatorValue); },
         "inputs": n => { admitDossierDto.inputs = n.getObjectValue<AdmitDossierDto_inputs>(createAdmitDossierDto_inputsFromDiscriminatorValue); },
         "productId": n => { admitDossierDto.productId = n.getStringValue(); },
         "purpose": n => { admitDossierDto.purpose = n.getEnumValue<AdmitDossierDto_purpose>(AdmitDossierDto_purposeObject); },
@@ -9324,6 +9329,8 @@ export function deserializeIntoLivenessPassivaListaDto(livenessPassivaListaDto: 
 // @ts-ignore
 export function deserializeIntoLivenessPassivaOperationDto(livenessPassivaOperationDto: Partial<LivenessPassivaOperationDto> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
+        "captureToken": n => { livenessPassivaOperationDto.captureToken = n.getStringValue(); },
+        "captureUrl": n => { livenessPassivaOperationDto.captureUrl = n.getStringValue(); },
         "expiraEm": n => { livenessPassivaOperationDto.expiraEm = n.getDateValue(); },
         "id": n => { livenessPassivaOperationDto.id = n.getStringValue(); },
         "uploadToken": n => { livenessPassivaOperationDto.uploadToken = n.getStringValue(); },
@@ -9532,6 +9539,8 @@ export function deserializeIntoOpenLivenessDto(openLivenessDto: Partial<OpenLive
 // @ts-ignore
 export function deserializeIntoOpenLivenessPassivaDto(openLivenessPassivaDto: Partial<OpenLivenessPassivaDto> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
+        "estiloId": n => { openLivenessPassivaDto.estiloId = n.getStringValue(); },
+        "returnUrl": n => { openLivenessPassivaDto.returnUrl = n.getStringValue(); },
     }
 }
 /**
@@ -11900,7 +11909,7 @@ export interface DossierDto extends AdditionalDataHolder, Parsable {
      */
     cancelRequestedAt?: string | null;
     /**
-     * Prazo absoluto da execução: admissão + 120 s.
+     * Prazo absoluto da execução: admissão + 120 s, ou até 10 min no produto de longa duração.
      */
     deadline?: string | null;
     /**
@@ -12537,6 +12546,14 @@ export interface LivenessPassivaListaDto extends AdditionalDataHolder, Parsable 
 }
 export interface LivenessPassivaOperationDto extends AdditionalDataHolder, Parsable {
     /**
+     * Token de captura da operação para a página hospedada do SDK (curto; só para o KYC), de mesma validade do `uploadToken`. Não serve ao envio pela API.
+     */
+    captureToken?: string | null;
+    /**
+     * Página hospedada de captura da liveness passiva, com o `captureToken` no fragmento.
+     */
+    captureUrl?: string | null;
+    /**
      * Fim da sessão de envio (e da validade do token).
      */
     expiraEm?: Date | null;
@@ -12571,7 +12588,7 @@ export interface LivenessPassivaResultadoDto extends AdditionalDataHolder, Parsa
      */
     id?: string | null;
     /**
-     * Nota da análise (texto decimal de 4 casas, 0–1); só em `aprovada` e `reprovada`.
+     * Nota da análise (texto decimal de 4 casas, 0–1); presente quando o fornecedor avaliou a captura; pode ser nula em `reprovada`.
      */
     nota?: string | null;
 }
@@ -12748,6 +12765,14 @@ export interface OpenLivenessDto extends AdditionalDataHolder, Parsable {
     returnUrl?: string | null;
 }
 export interface OpenLivenessPassivaDto extends AdditionalDataHolder, Parsable {
+    /**
+     * Estilo da página de captura (cor principal e logo) criado pela empresa no portal (página Estilos da captura); vale a versão vigente na criação, mesmo que o estilo mude depois. Removido, inexistente ou de outra empresa ⇒ 422 `CAPTURE_STYLE_NOT_FOUND`. Ausente: o estilo padrão da empresa (sem padrão, o visual da PPID).
+     */
+    estiloId?: string | null;
+    /**
+     * Para onde a página de captura volta. Depois de normalizada, precisa ser igual a uma entrada da lista de URLs de retorno do Cliente no ambiente da credencial ou começar por uma entrada terminada em `/`; senão 422 `RETURN_URL_NOT_ALLOWED`. Ausente: volta para a entrada padrão da lista (sem padrão, sem retorno).
+     */
+    returnUrl?: string | null;
 }
 export interface PosicaoAdmitidaDto extends AdditionalDataHolder, Parsable {
     /**
@@ -13100,6 +13125,7 @@ export function serializeAbrirSessaoDto(writer: SerializationWriter, abrirSessao
 // @ts-ignore
 export function serializeAdmitDossierDto(writer: SerializationWriter, admitDossierDto: Partial<AdmitDossierDto> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!admitDossierDto || isSerializingDerivedType) { return; }
+    writer.writeObjectValue<DossierPriceDto>("expectedPrice", admitDossierDto.expectedPrice, serializeDossierPriceDto);
     writer.writeObjectValue<AdmitDossierDto_inputs>("inputs", admitDossierDto.inputs, serializeAdmitDossierDto_inputs);
     writer.writeStringValue("productId", admitDossierDto.productId);
     writer.writeEnumValue<AdmitDossierDto_purpose>("purpose", admitDossierDto.purpose);
@@ -17515,6 +17541,8 @@ export function serializeLivenessPassivaListaDto(writer: SerializationWriter, li
 // @ts-ignore
 export function serializeLivenessPassivaOperationDto(writer: SerializationWriter, livenessPassivaOperationDto: Partial<LivenessPassivaOperationDto> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!livenessPassivaOperationDto || isSerializingDerivedType) { return; }
+    writer.writeStringValue("captureToken", livenessPassivaOperationDto.captureToken);
+    writer.writeStringValue("captureUrl", livenessPassivaOperationDto.captureUrl);
     writer.writeDateValue("expiraEm", livenessPassivaOperationDto.expiraEm);
     writer.writeStringValue("id", livenessPassivaOperationDto.id);
     writer.writeStringValue("uploadToken", livenessPassivaOperationDto.uploadToken);
@@ -17735,6 +17763,8 @@ export function serializeOpenLivenessDto(writer: SerializationWriter, openLivene
 // @ts-ignore
 export function serializeOpenLivenessPassivaDto(writer: SerializationWriter, openLivenessPassivaDto: Partial<OpenLivenessPassivaDto> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!openLivenessPassivaDto || isSerializingDerivedType) { return; }
+    writer.writeStringValue("estiloId", openLivenessPassivaDto.estiloId);
+    writer.writeStringValue("returnUrl", openLivenessPassivaDto.returnUrl);
     writer.writeAdditionalData(openLivenessPassivaDto.additionalData);
 }
 /**
@@ -18275,6 +18305,8 @@ export const CasoDecisaoDetalheDto_motivosObject = {
     Liveness_reprovada: "liveness_reprovada",
     Facematch_abaixo_do_limiar: "facematch_abaixo_do_limiar",
     Validacao_biometrica_abaixo_do_limiar: "validacao_biometrica_abaixo_do_limiar",
+    Validacao_biometrica_face_restrita: "validacao_biometrica_face_restrita",
+    Validacao_biometrica_certificacao_negativa: "validacao_biometrica_certificacao_negativa",
     Coleta_nao_concluida: "coleta_nao_concluida",
     Biometria_conflitante: "biometria_conflitante",
     Falha_tecnica: "falha_tecnica",
@@ -18293,6 +18325,8 @@ export const CasoDecisaoDetalheDto_motivosObject = {
     Validacao_biometrica_biometria_indisponivel: "validacao_biometrica_biometria_indisponivel",
     Validacao_biometrica_probabilidade_baixa: "validacao_biometrica_probabilidade_baixa",
     Validacao_biometrica_divergencia_dados: "validacao_biometrica_divergencia_dados",
+    Validacao_biometrica_base_conflitante: "validacao_biometrica_base_conflitante",
+    Validacao_biometrica_imagem_recusada: "validacao_biometrica_imagem_recusada",
     Validacao_biometrica_zona_cinzenta: "validacao_biometrica_zona_cinzenta",
     Dados_cpf_divergente: "dados_cpf_divergente",
     Dados_nascimento_divergente: "dados_nascimento_divergente",
@@ -18599,6 +18633,8 @@ export const CasoVerificacaoResultadoDto_motivoObject = {
     Liveness_reprovada: "liveness_reprovada",
     Facematch_abaixo_do_limiar: "facematch_abaixo_do_limiar",
     Validacao_biometrica_abaixo_do_limiar: "validacao_biometrica_abaixo_do_limiar",
+    Validacao_biometrica_face_restrita: "validacao_biometrica_face_restrita",
+    Validacao_biometrica_certificacao_negativa: "validacao_biometrica_certificacao_negativa",
     Coleta_nao_concluida: "coleta_nao_concluida",
     Biometria_conflitante: "biometria_conflitante",
     Falha_tecnica: "falha_tecnica",
@@ -18617,6 +18653,8 @@ export const CasoVerificacaoResultadoDto_motivoObject = {
     Validacao_biometrica_biometria_indisponivel: "validacao_biometrica_biometria_indisponivel",
     Validacao_biometrica_probabilidade_baixa: "validacao_biometrica_probabilidade_baixa",
     Validacao_biometrica_divergencia_dados: "validacao_biometrica_divergencia_dados",
+    Validacao_biometrica_base_conflitante: "validacao_biometrica_base_conflitante",
+    Validacao_biometrica_imagem_recusada: "validacao_biometrica_imagem_recusada",
     Validacao_biometrica_zona_cinzenta: "validacao_biometrica_zona_cinzenta",
     Dados_cpf_divergente: "dados_cpf_divergente",
     Dados_nascimento_divergente: "dados_nascimento_divergente",

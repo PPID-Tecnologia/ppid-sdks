@@ -14,7 +14,7 @@ public class CasoVerificacaoResultadoDto implements AdditionalDataHolder, Parsab
      */
     private Map<String, Object> additionalData;
     /**
-     * Cdigo da prpria verificao: o motivo do resultado da Liveness (ex.: `ataque_spoof`) ou do preparo do documento (ex.: `resolucao`); `null` nas demais.
+     * Cdigo da prpria verificao; `null` nas demais. Liveness: o motivo do resultado  na reprovao, `ataque_spoof`, `identidade_divergente`, `luz_reprovada`, `luz_parcial`, `tentativas_esgotadas` ou, na Liveness passiva, `fornecedor_reprovou` (o fornecedor da anlise reprovou; conclusivo como os demais); no sandbox, sem mtricas, tambm vem a causa da reprovao. Documento: o motivo do preparo (ex.: `resolucao`).
      */
     private String causa;
     /**
@@ -62,7 +62,7 @@ public class CasoVerificacaoResultadoDto implements AdditionalDataHolder, Parsab
         return this.additionalData;
     }
     /**
-     * Gets the causa property value. Cdigo da prpria verificao: o motivo do resultado da Liveness (ex.: `ataque_spoof`) ou do preparo do documento (ex.: `resolucao`); `null` nas demais.
+     * Gets the causa property value. Cdigo da prpria verificao; `null` nas demais. Liveness: o motivo do resultado  na reprovao, `ataque_spoof`, `identidade_divergente`, `luz_reprovada`, `luz_parcial`, `tentativas_esgotadas` ou, na Liveness passiva, `fornecedor_reprovou` (o fornecedor da anlise reprovou; conclusivo como os demais); no sandbox, sem mtricas, tambm vem a causa da reprovao. Documento: o motivo do preparo (ex.: `resolucao`).
      * @return a {@link String}
      */
     @jakarta.annotation.Nullable
@@ -146,7 +146,7 @@ public class CasoVerificacaoResultadoDto implements AdditionalDataHolder, Parsab
         this.additionalData = value;
     }
     /**
-     * Sets the causa property value. Cdigo da prpria verificao: o motivo do resultado da Liveness (ex.: `ataque_spoof`) ou do preparo do documento (ex.: `resolucao`); `null` nas demais.
+     * Sets the causa property value. Cdigo da prpria verificao; `null` nas demais. Liveness: o motivo do resultado  na reprovao, `ataque_spoof`, `identidade_divergente`, `luz_reprovada`, `luz_parcial`, `tentativas_esgotadas` ou, na Liveness passiva, `fornecedor_reprovou` (o fornecedor da anlise reprovou; conclusivo como os demais); no sandbox, sem mtricas, tambm vem a causa da reprovao. Documento: o motivo do preparo (ex.: `resolucao`).
      * @param value Value to set for the causa property.
      */
     public void setCausa(@jakarta.annotation.Nullable final String value) {

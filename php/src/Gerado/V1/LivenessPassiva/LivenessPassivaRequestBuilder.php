@@ -78,6 +78,7 @@ class LivenessPassivaRequestBuilder extends BaseRequestBuilder
                 '403' => [ProblemDto::class, 'createFromDiscriminatorValue'],
                 '404' => [ProblemDto::class, 'createFromDiscriminatorValue'],
                 '409' => [ProblemDto::class, 'createFromDiscriminatorValue'],
+                '422' => [ProblemDto::class, 'createFromDiscriminatorValue'],
                 '503' => [ProblemDto::class, 'createFromDiscriminatorValue'],
         ];
         return $this->requestAdapter->sendAsync($requestInfo, [LivenessPassivaOperationDto::class, 'createFromDiscriminatorValue'], $errorMappings);

@@ -42,7 +42,7 @@ public class DossiesRequestBuilder extends BaseRequestBuilder {
      * @param requestAdapter The request adapter to use to execute the requests.
      */
     public DossiesRequestBuilder(@jakarta.annotation.Nonnull final HashMap<String, Object> pathParameters, @jakarta.annotation.Nonnull final RequestAdapter requestAdapter) {
-        super(requestAdapter, "{+baseurl}/v1/dossies{?cursor*,idempotencyKey*,limit*}", pathParameters);
+        super(requestAdapter, "{+baseurl}/v1/dossies{?cursor*,documento*,idempotencyKey*,limit*}", pathParameters);
     }
     /**
      * Instantiates a new {@link DossiesRequestBuilder} and sets the default values.
@@ -50,7 +50,7 @@ public class DossiesRequestBuilder extends BaseRequestBuilder {
      * @param requestAdapter The request adapter to use to execute the requests.
      */
     public DossiesRequestBuilder(@jakarta.annotation.Nonnull final String rawUrl, @jakarta.annotation.Nonnull final RequestAdapter requestAdapter) {
-        super(requestAdapter, "{+baseurl}/v1/dossies{?cursor*,idempotencyKey*,limit*}", rawUrl);
+        super(requestAdapter, "{+baseurl}/v1/dossies{?cursor*,documento*,idempotencyKey*,limit*}", rawUrl);
     }
     /**
      * Operaes da empresa no ambiente da credencial, mais novas primeiro (ou s a da chave de idempotncia do ator)
@@ -191,6 +191,11 @@ public class DossiesRequestBuilder extends BaseRequestBuilder {
         @jakarta.annotation.Nullable
         public String cursor;
         /**
+         * CPF (11 dgitos) ou CNPJ (14 posies) informado como entrada do dossi (`cpf` ou `cnpj`), com ou sem pontuao; exige dgitos verificadores vlidos. S filtra: a resposta nunca traz o documento. Dossi com o contedo j descartado (reteno) no aparece por este filtro. No combina com `idempotencyKey`.
+         */
+        @jakarta.annotation.Nullable
+        public String documento;
+        /**
          * Chave de idempotncia do envio, do prprio ator (no combina com `limit` nem `cursor`).
          */
         @jakarta.annotation.Nullable
@@ -208,6 +213,7 @@ public class DossiesRequestBuilder extends BaseRequestBuilder {
         public Map<String, Object> toQueryParameters() {
             final Map<String, Object> allQueryParams = new HashMap();
             allQueryParams.put("cursor", cursor);
+            allQueryParams.put("documento", documento);
             allQueryParams.put("idempotencyKey", idempotencyKey);
             allQueryParams.put("limit", limit);
             return allQueryParams;

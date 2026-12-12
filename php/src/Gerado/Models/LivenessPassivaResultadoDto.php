@@ -40,7 +40,7 @@ class LivenessPassivaResultadoDto implements AdditionalDataHolder, Parsable
     private ?string $id = null;
     
     /**
-     * @var string|null $nota Nota da análise (texto decimal de 4 casas, 0–1); só em `aprovada` e `reprovada`.
+     * @var string|null $nota Nota da análise (texto decimal de 4 casas, 0–1); presente quando o fornecedor avaliou a captura; pode ser nula em `reprovada`.
     */
     private ?string $nota = null;
     
@@ -125,7 +125,7 @@ class LivenessPassivaResultadoDto implements AdditionalDataHolder, Parsable
     }
 
     /**
-     * Gets the nota property value. Nota da análise (texto decimal de 4 casas, 0–1); só em `aprovada` e `reprovada`.
+     * Gets the nota property value. Nota da análise (texto decimal de 4 casas, 0–1); presente quando o fornecedor avaliou a captura; pode ser nula em `reprovada`.
      * @return string|null
     */
     public function getNota(): ?string {
@@ -195,7 +195,7 @@ class LivenessPassivaResultadoDto implements AdditionalDataHolder, Parsable
     }
 
     /**
-     * Sets the nota property value. Nota da análise (texto decimal de 4 casas, 0–1); só em `aprovada` e `reprovada`.
+     * Sets the nota property value. Nota da análise (texto decimal de 4 casas, 0–1); presente quando o fornecedor avaliou a captura; pode ser nula em `reprovada`.
      * @param string|null $value Value to set for the nota property.
     */
     public function setNota(?string $value): void {

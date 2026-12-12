@@ -42,7 +42,7 @@ namespace Ppid.Sdk.Gerado.Models
 #else
         public string Id { get; set; }
 #endif
-        /// <summary>Nota da análise (texto decimal de 4 casas, 0–1); só em `aprovada` e `reprovada`.</summary>
+        /// <summary>Nota da análise (texto decimal de 4 casas, 0–1); presente quando o fornecedor avaliou a captura; pode ser nula em `reprovada`.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public string? Nota { get; set; }

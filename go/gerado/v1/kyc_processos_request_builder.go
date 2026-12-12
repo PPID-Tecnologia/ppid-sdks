@@ -17,6 +17,8 @@ type KycProcessosRequestBuilder struct {
 
 // KycProcessosRequestBuilderGetQueryParameters processos da empresa no ambiente da credencial, mais novos primeiro, por cursor
 type KycProcessosRequestBuilderGetQueryParameters struct {
+	// CPF da pessoa de alguma posição (igualdade), com ou sem pontuação (`123.456.789-09` ou `12345678909`); exige dígitos verificadores válidos. Casa pelo digest gravado na posição; só filtra, a resposta nunca traz o CPF. Processo concluído já teve o digest descartado e não aparece por este filtro.
+	Cpf *string "uriparametername:\"cpf\""
 	// `nextCursor` da página anterior.
 	Cursor *string "uriparametername:\"cursor\""
 	// Só os processos neste estado.
@@ -62,7 +64,7 @@ func (m *KycProcessosRequestBuilder) ById(id string) *KycProcessosProcessosItemR
 // NewKycProcessosRequestBuilderInternal instantiates a new KycProcessosRequestBuilder and sets the default values.
 func NewKycProcessosRequestBuilderInternal(pathParameters map[string]string, requestAdapter i2ae4187f7daee263371cb1c977df639813ab50ffa529013b7437480d1ec0158f.RequestAdapter) *KycProcessosRequestBuilder {
 	m := &KycProcessosRequestBuilder{
-		BaseRequestBuilder: *i2ae4187f7daee263371cb1c977df639813ab50ffa529013b7437480d1ec0158f.NewBaseRequestBuilder(requestAdapter, "{+baseurl}/v1/kyc/processos{?cursor*,estado*,limit*}", pathParameters),
+		BaseRequestBuilder: *i2ae4187f7daee263371cb1c977df639813ab50ffa529013b7437480d1ec0158f.NewBaseRequestBuilder(requestAdapter, "{+baseurl}/v1/kyc/processos{?cpf*,cursor*,estado*,limit*}", pathParameters),
 	}
 	return m
 }

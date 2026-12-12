@@ -15,6 +15,11 @@ class AdmitDossierDto implements AdditionalDataHolder, Parsable
     private ?array $additionalData = null;
     
     /**
+     * @var DossierPriceDto|null $expectedPrice Preço confirmado; diferente do vigente ⇒ 409 PRICE_CHANGED (nada cobrado).
+    */
+    private ?DossierPriceDto $expectedPrice = null;
+    
+    /**
      * @var AdmitDossierDto_inputs|null $inputs Entradas declaradas pelo manifesto do produto (GET /v1/products): nome → texto, inteiro ou booleano; entrada `multiple` ⇒ lista de textos (sem repetição, cada um entre as `options` quando há); entrada `range` ⇒ intervalo `{from, to}` (ao menos um, `from ≤ to`). Entradas de configuração (`config`) são opcionais.
     */
     private ?AdmitDossierDto_inputs $inputs = null;
@@ -54,12 +59,21 @@ class AdmitDossierDto implements AdditionalDataHolder, Parsable
     }
 
     /**
+     * Gets the expectedPrice property value. Preço confirmado; diferente do vigente ⇒ 409 PRICE_CHANGED (nada cobrado).
+     * @return DossierPriceDto|null
+    */
+    public function getExpectedPrice(): ?DossierPriceDto {
+        return $this->expectedPrice;
+    }
+
+    /**
      * The deserialization information for the current model
      * @return array<string, callable(ParseNode): void>
     */
     public function getFieldDeserializers(): array {
         $o = $this;
         return  [
+            'expectedPrice' => fn(ParseNode $n) => $o->setExpectedPrice($n->getObjectValue([DossierPriceDto::class, 'createFromDiscriminatorValue'])),
             'inputs' => fn(ParseNode $n) => $o->setInputs($n->getObjectValue([AdmitDossierDto_inputs::class, 'createFromDiscriminatorValue'])),
             'productId' => fn(ParseNode $n) => $o->setProductId($n->getStringValue()),
             'purpose' => fn(ParseNode $n) => $o->setPurpose($n->getEnumValue(AdmitDossierDto_purpose::class)),
@@ -95,6 +109,7 @@ class AdmitDossierDto implements AdditionalDataHolder, Parsable
      * @param SerializationWriter $writer Serialization writer to use to serialize this model
     */
     public function serialize(SerializationWriter $writer): void {
+        $writer->writeObjectValue('expectedPrice', $this->getExpectedPrice());
         $writer->writeObjectValue('inputs', $this->getInputs());
         $writer->writeStringValue('productId', $this->getProductId());
         $writer->writeEnumValue('purpose', $this->getPurpose());
@@ -107,6 +122,14 @@ class AdmitDossierDto implements AdditionalDataHolder, Parsable
     */
     public function setAdditionalData(?array $value): void {
         $this->additionalData = $value;
+    }
+
+    /**
+     * Sets the expectedPrice property value. Preço confirmado; diferente do vigente ⇒ 409 PRICE_CHANGED (nada cobrado).
+     * @param DossierPriceDto|null $value Value to set for the expectedPrice property.
+    */
+    public function setExpectedPrice(?DossierPriceDto $value): void {
+        $this->expectedPrice = $value;
     }
 
     /**

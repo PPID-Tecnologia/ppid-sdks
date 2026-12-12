@@ -14,6 +14,14 @@ namespace Ppid.Sdk.Gerado.Models
     {
         /// <summary>Stores additional data not described in the OpenAPI description found when deserializing. Can be used for serialization as well.</summary>
         public IDictionary<string, object> AdditionalData { get; set; }
+        /// <summary>Preço confirmado; diferente do vigente ⇒ 409 PRICE_CHANGED (nada cobrado).</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+        public global::Ppid.Sdk.Gerado.Models.DossierPriceDto? ExpectedPrice { get; set; }
+#nullable restore
+#else
+        public global::Ppid.Sdk.Gerado.Models.DossierPriceDto ExpectedPrice { get; set; }
+#endif
         /// <summary>Entradas declaradas pelo manifesto do produto (GET /v1/products): nome → texto, inteiro ou booleano; entrada `multiple` ⇒ lista de textos (sem repetição, cada um entre as `options` quando há); entrada `range` ⇒ intervalo `{from, to}` (ao menos um, `from ≤ to`). Entradas de configuração (`config`) são opcionais.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
@@ -58,6 +66,7 @@ namespace Ppid.Sdk.Gerado.Models
         {
             return new Dictionary<string, Action<IParseNode>>
             {
+                { "expectedPrice", n => { ExpectedPrice = n.GetObjectValue<global::Ppid.Sdk.Gerado.Models.DossierPriceDto>(global::Ppid.Sdk.Gerado.Models.DossierPriceDto.CreateFromDiscriminatorValue); } },
                 { "inputs", n => { Inputs = n.GetObjectValue<global::Ppid.Sdk.Gerado.Models.AdmitDossierDto_inputs>(global::Ppid.Sdk.Gerado.Models.AdmitDossierDto_inputs.CreateFromDiscriminatorValue); } },
                 { "productId", n => { ProductId = n.GetStringValue(); } },
                 { "purpose", n => { Purpose = n.GetEnumValue<global::Ppid.Sdk.Gerado.Models.AdmitDossierDto_purpose>(); } },
@@ -70,6 +79,7 @@ namespace Ppid.Sdk.Gerado.Models
         public virtual void Serialize(ISerializationWriter writer)
         {
             if(ReferenceEquals(writer, null)) throw new ArgumentNullException(nameof(writer));
+            writer.WriteObjectValue<global::Ppid.Sdk.Gerado.Models.DossierPriceDto>("expectedPrice", ExpectedPrice);
             writer.WriteObjectValue<global::Ppid.Sdk.Gerado.Models.AdmitDossierDto_inputs>("inputs", Inputs);
             writer.WriteStringValue("productId", ProductId);
             writer.WriteEnumValue<global::Ppid.Sdk.Gerado.Models.AdmitDossierDto_purpose>("purpose", Purpose);

@@ -42,7 +42,7 @@ public class CasosRequestBuilder extends BaseRequestBuilder {
      * @param requestAdapter The request adapter to use to execute the requests.
      */
     public CasosRequestBuilder(@jakarta.annotation.Nonnull final HashMap<String, Object> pathParameters, @jakarta.annotation.Nonnull final RequestAdapter requestAdapter) {
-        super(requestAdapter, "{+baseurl}/v1/kyc/casos{?ate*,coleta*,cursor*,decisao*,desde*,limite*,referenciaExterna*}", pathParameters);
+        super(requestAdapter, "{+baseurl}/v1/kyc/casos{?ate*,coleta*,cpf*,cursor*,decisao*,desde*,limite*,referenciaExterna*}", pathParameters);
     }
     /**
      * Instantiates a new {@link CasosRequestBuilder} and sets the default values.
@@ -50,7 +50,7 @@ public class CasosRequestBuilder extends BaseRequestBuilder {
      * @param requestAdapter The request adapter to use to execute the requests.
      */
     public CasosRequestBuilder(@jakarta.annotation.Nonnull final String rawUrl, @jakarta.annotation.Nonnull final RequestAdapter requestAdapter) {
-        super(requestAdapter, "{+baseurl}/v1/kyc/casos{?ate*,coleta*,cursor*,decisao*,desde*,limite*,referenciaExterna*}", rawUrl);
+        super(requestAdapter, "{+baseurl}/v1/kyc/casos{?ate*,coleta*,cpf*,cursor*,decisao*,desde*,limite*,referenciaExterna*}", rawUrl);
     }
     /**
      * Lista os casos de KYC do ambiente da credencial, do mais recente ao mais antigo
@@ -196,6 +196,11 @@ public class CasosRequestBuilder extends BaseRequestBuilder {
         @jakarta.annotation.Nullable
         public GetColetaQueryParameterType coleta;
         /**
+         * CPF da pessoa informada na admisso (igualdade), com ou sem pontuao (`123.456.789-09` ou `12345678909`); exige dgitos verificadores vlidos. S filtra: a resposta nunca traz o CPF.
+         */
+        @jakarta.annotation.Nullable
+        public String cpf;
+        /**
          * `proximoCursor` da pgina anterior (opaco).
          */
         @jakarta.annotation.Nullable
@@ -224,6 +229,7 @@ public class CasosRequestBuilder extends BaseRequestBuilder {
             allQueryParams.put("coleta", coleta);
             allQueryParams.put("decisao", decisao);
             allQueryParams.put("ate", ate);
+            allQueryParams.put("cpf", cpf);
             allQueryParams.put("cursor", cursor);
             allQueryParams.put("desde", desde);
             allQueryParams.put("limite", limite);

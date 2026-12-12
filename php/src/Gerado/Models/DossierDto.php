@@ -25,7 +25,7 @@ class DossierDto implements AdditionalDataHolder, Parsable
     private ?string $cancelRequestedAt = null;
     
     /**
-     * @var string|null $deadline Prazo absoluto da execução: admissão + 120 s.
+     * @var string|null $deadline Prazo absoluto da execução: admissão + 120 s, ou até 10 min no produto de longa duração.
     */
     private ?string $deadline = null;
     
@@ -110,7 +110,7 @@ class DossierDto implements AdditionalDataHolder, Parsable
     }
 
     /**
-     * Gets the deadline property value. Prazo absoluto da execução: admissão + 120 s.
+     * Gets the deadline property value. Prazo absoluto da execução: admissão + 120 s, ou até 10 min no produto de longa duração.
      * @return string|null
     */
     public function getDeadline(): ?string {
@@ -246,7 +246,7 @@ class DossierDto implements AdditionalDataHolder, Parsable
     }
 
     /**
-     * Sets the deadline property value. Prazo absoluto da execução: admissão + 120 s.
+     * Sets the deadline property value. Prazo absoluto da execução: admissão + 120 s, ou até 10 min no produto de longa duração.
      * @param string|null $value Value to set for the deadline property.
     */
     public function setDeadline(?string $value): void {

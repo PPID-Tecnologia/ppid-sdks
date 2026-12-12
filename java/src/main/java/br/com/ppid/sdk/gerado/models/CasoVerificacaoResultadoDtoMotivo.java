@@ -11,6 +11,8 @@ public enum CasoVerificacaoResultadoDtoMotivo implements ValuedEnum {
     Liveness_reprovada("liveness_reprovada"),
     Facematch_abaixo_do_limiar("facematch_abaixo_do_limiar"),
     Validacao_biometrica_abaixo_do_limiar("validacao_biometrica_abaixo_do_limiar"),
+    Validacao_biometrica_face_restrita("validacao_biometrica_face_restrita"),
+    Validacao_biometrica_certificacao_negativa("validacao_biometrica_certificacao_negativa"),
     Coleta_nao_concluida("coleta_nao_concluida"),
     Biometria_conflitante("biometria_conflitante"),
     Falha_tecnica("falha_tecnica"),
@@ -29,6 +31,8 @@ public enum CasoVerificacaoResultadoDtoMotivo implements ValuedEnum {
     Validacao_biometrica_biometria_indisponivel("validacao_biometrica_biometria_indisponivel"),
     Validacao_biometrica_probabilidade_baixa("validacao_biometrica_probabilidade_baixa"),
     Validacao_biometrica_divergencia_dados("validacao_biometrica_divergencia_dados"),
+    Validacao_biometrica_base_conflitante("validacao_biometrica_base_conflitante"),
+    Validacao_biometrica_imagem_recusada("validacao_biometrica_imagem_recusada"),
     Validacao_biometrica_zona_cinzenta("validacao_biometrica_zona_cinzenta"),
     Dados_cpf_divergente("dados_cpf_divergente"),
     Dados_nascimento_divergente("dados_nascimento_divergente"),
@@ -49,6 +53,8 @@ public enum CasoVerificacaoResultadoDtoMotivo implements ValuedEnum {
             case "liveness_reprovada": return Liveness_reprovada;
             case "facematch_abaixo_do_limiar": return Facematch_abaixo_do_limiar;
             case "validacao_biometrica_abaixo_do_limiar": return Validacao_biometrica_abaixo_do_limiar;
+            case "validacao_biometrica_face_restrita": return Validacao_biometrica_face_restrita;
+            case "validacao_biometrica_certificacao_negativa": return Validacao_biometrica_certificacao_negativa;
             case "coleta_nao_concluida": return Coleta_nao_concluida;
             case "biometria_conflitante": return Biometria_conflitante;
             case "falha_tecnica": return Falha_tecnica;
@@ -67,6 +73,8 @@ public enum CasoVerificacaoResultadoDtoMotivo implements ValuedEnum {
             case "validacao_biometrica_biometria_indisponivel": return Validacao_biometrica_biometria_indisponivel;
             case "validacao_biometrica_probabilidade_baixa": return Validacao_biometrica_probabilidade_baixa;
             case "validacao_biometrica_divergencia_dados": return Validacao_biometrica_divergencia_dados;
+            case "validacao_biometrica_base_conflitante": return Validacao_biometrica_base_conflitante;
+            case "validacao_biometrica_imagem_recusada": return Validacao_biometrica_imagem_recusada;
             case "validacao_biometrica_zona_cinzenta": return Validacao_biometrica_zona_cinzenta;
             case "dados_cpf_divergente": return Dados_cpf_divergente;
             case "dados_nascimento_divergente": return Dados_nascimento_divergente;

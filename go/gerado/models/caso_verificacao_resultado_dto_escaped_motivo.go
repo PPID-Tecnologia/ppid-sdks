@@ -10,6 +10,8 @@ const (
 	LIVENESS_REPROVADA_CASOVERIFICACAORESULTADODTO_MOTIVO CasoVerificacaoResultadoDto_motivo = iota
 	FACEMATCH_ABAIXO_DO_LIMIAR_CASOVERIFICACAORESULTADODTO_MOTIVO
 	VALIDACAO_BIOMETRICA_ABAIXO_DO_LIMIAR_CASOVERIFICACAORESULTADODTO_MOTIVO
+	VALIDACAO_BIOMETRICA_FACE_RESTRITA_CASOVERIFICACAORESULTADODTO_MOTIVO
+	VALIDACAO_BIOMETRICA_CERTIFICACAO_NEGATIVA_CASOVERIFICACAORESULTADODTO_MOTIVO
 	COLETA_NAO_CONCLUIDA_CASOVERIFICACAORESULTADODTO_MOTIVO
 	BIOMETRIA_CONFLITANTE_CASOVERIFICACAORESULTADODTO_MOTIVO
 	FALHA_TECNICA_CASOVERIFICACAORESULTADODTO_MOTIVO
@@ -28,6 +30,8 @@ const (
 	VALIDACAO_BIOMETRICA_BIOMETRIA_INDISPONIVEL_CASOVERIFICACAORESULTADODTO_MOTIVO
 	VALIDACAO_BIOMETRICA_PROBABILIDADE_BAIXA_CASOVERIFICACAORESULTADODTO_MOTIVO
 	VALIDACAO_BIOMETRICA_DIVERGENCIA_DADOS_CASOVERIFICACAORESULTADODTO_MOTIVO
+	VALIDACAO_BIOMETRICA_BASE_CONFLITANTE_CASOVERIFICACAORESULTADODTO_MOTIVO
+	VALIDACAO_BIOMETRICA_IMAGEM_RECUSADA_CASOVERIFICACAORESULTADODTO_MOTIVO
 	VALIDACAO_BIOMETRICA_ZONA_CINZENTA_CASOVERIFICACAORESULTADODTO_MOTIVO
 	DADOS_CPF_DIVERGENTE_CASOVERIFICACAORESULTADODTO_MOTIVO
 	DADOS_NASCIMENTO_DIVERGENTE_CASOVERIFICACAORESULTADODTO_MOTIVO
@@ -38,7 +42,7 @@ const (
 )
 
 func (i CasoVerificacaoResultadoDto_motivo) String() string {
-	return []string{"liveness_reprovada", "facematch_abaixo_do_limiar", "validacao_biometrica_abaixo_do_limiar", "coleta_nao_concluida", "biometria_conflitante", "falha_tecnica", "liveness_nao_aprovada", "documento_nao_concluido", "documento_tipo_nao_aceito", "documento_vencido", "documento_obrigatorio_ausente", "documento_confianca_baixa", "facematch_sem_rosto_documento", "facematch_imagem_inadequada", "facematch_zona_cinzenta", "validacao_biometrica_sem_cpf", "validacao_biometrica_indisponivel", "validacao_biometrica_incerto", "validacao_biometrica_biometria_indisponivel", "validacao_biometrica_probabilidade_baixa", "validacao_biometrica_divergencia_dados", "validacao_biometrica_zona_cinzenta", "dados_cpf_divergente", "dados_nascimento_divergente", "dados_nome_divergente", "dados_nao_conferidos", "politica_aprovada", "openapi-json-null-sentinel-value-2BF93600-0FE4-4250-987A-E5DDB203E464"}[i]
+	return []string{"liveness_reprovada", "facematch_abaixo_do_limiar", "validacao_biometrica_abaixo_do_limiar", "validacao_biometrica_face_restrita", "validacao_biometrica_certificacao_negativa", "coleta_nao_concluida", "biometria_conflitante", "falha_tecnica", "liveness_nao_aprovada", "documento_nao_concluido", "documento_tipo_nao_aceito", "documento_vencido", "documento_obrigatorio_ausente", "documento_confianca_baixa", "facematch_sem_rosto_documento", "facematch_imagem_inadequada", "facematch_zona_cinzenta", "validacao_biometrica_sem_cpf", "validacao_biometrica_indisponivel", "validacao_biometrica_incerto", "validacao_biometrica_biometria_indisponivel", "validacao_biometrica_probabilidade_baixa", "validacao_biometrica_divergencia_dados", "validacao_biometrica_base_conflitante", "validacao_biometrica_imagem_recusada", "validacao_biometrica_zona_cinzenta", "dados_cpf_divergente", "dados_nascimento_divergente", "dados_nome_divergente", "dados_nao_conferidos", "politica_aprovada", "openapi-json-null-sentinel-value-2BF93600-0FE4-4250-987A-E5DDB203E464"}[i]
 }
 
 func ParseCasoVerificacaoResultadoDto_motivo(v string) (any, error) {
@@ -50,6 +54,10 @@ func ParseCasoVerificacaoResultadoDto_motivo(v string) (any, error) {
 		result = FACEMATCH_ABAIXO_DO_LIMIAR_CASOVERIFICACAORESULTADODTO_MOTIVO
 	case "validacao_biometrica_abaixo_do_limiar":
 		result = VALIDACAO_BIOMETRICA_ABAIXO_DO_LIMIAR_CASOVERIFICACAORESULTADODTO_MOTIVO
+	case "validacao_biometrica_face_restrita":
+		result = VALIDACAO_BIOMETRICA_FACE_RESTRITA_CASOVERIFICACAORESULTADODTO_MOTIVO
+	case "validacao_biometrica_certificacao_negativa":
+		result = VALIDACAO_BIOMETRICA_CERTIFICACAO_NEGATIVA_CASOVERIFICACAORESULTADODTO_MOTIVO
 	case "coleta_nao_concluida":
 		result = COLETA_NAO_CONCLUIDA_CASOVERIFICACAORESULTADODTO_MOTIVO
 	case "biometria_conflitante":
@@ -86,6 +94,10 @@ func ParseCasoVerificacaoResultadoDto_motivo(v string) (any, error) {
 		result = VALIDACAO_BIOMETRICA_PROBABILIDADE_BAIXA_CASOVERIFICACAORESULTADODTO_MOTIVO
 	case "validacao_biometrica_divergencia_dados":
 		result = VALIDACAO_BIOMETRICA_DIVERGENCIA_DADOS_CASOVERIFICACAORESULTADODTO_MOTIVO
+	case "validacao_biometrica_base_conflitante":
+		result = VALIDACAO_BIOMETRICA_BASE_CONFLITANTE_CASOVERIFICACAORESULTADODTO_MOTIVO
+	case "validacao_biometrica_imagem_recusada":
+		result = VALIDACAO_BIOMETRICA_IMAGEM_RECUSADA_CASOVERIFICACAORESULTADODTO_MOTIVO
 	case "validacao_biometrica_zona_cinzenta":
 		result = VALIDACAO_BIOMETRICA_ZONA_CINZENTA_CASOVERIFICACAORESULTADODTO_MOTIVO
 	case "dados_cpf_divergente":

@@ -20,7 +20,7 @@ type LivenessPassivaResultadoDto struct {
 	estado *LivenessPassivaResultadoDto_estado
 	// The id property
 	id *string
-	// Nota da análise (texto decimal de 4 casas, 0–1); só em `aprovada` e `reprovada`.
+	// Nota da análise (texto decimal de 4 casas, 0–1); presente quando o fornecedor avaliou a captura; pode ser nula em `reprovada`.
 	nota *string
 }
 
@@ -140,7 +140,7 @@ func (m *LivenessPassivaResultadoDto) GetId() *string {
 	return m.id
 }
 
-// GetNota gets the nota property value. Nota da análise (texto decimal de 4 casas, 0–1); só em `aprovada` e `reprovada`.
+// GetNota gets the nota property value. Nota da análise (texto decimal de 4 casas, 0–1); presente quando o fornecedor avaliou a captura; pode ser nula em `reprovada`.
 // returns a *string when successful
 func (m *LivenessPassivaResultadoDto) GetNota() *string {
 	return m.nota
@@ -225,7 +225,7 @@ func (m *LivenessPassivaResultadoDto) SetId(value *string) {
 	m.id = value
 }
 
-// SetNota sets the nota property value. Nota da análise (texto decimal de 4 casas, 0–1); só em `aprovada` e `reprovada`.
+// SetNota sets the nota property value. Nota da análise (texto decimal de 4 casas, 0–1); presente quando o fornecedor avaliou a captura; pode ser nula em `reprovada`.
 func (m *LivenessPassivaResultadoDto) SetNota(value *string) {
 	m.nota = value
 }

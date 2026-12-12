@@ -14,7 +14,7 @@ namespace Ppid.Sdk.Gerado.Models
     {
         /// <summary>Stores additional data not described in the OpenAPI description found when deserializing. Can be used for serialization as well.</summary>
         public IDictionary<string, object> AdditionalData { get; set; }
-        /// <summary>Código da própria verificação: o motivo do resultado da Liveness (ex.: `ataque_spoof`) ou do preparo do documento (ex.: `resolucao`); `null` nas demais.</summary>
+        /// <summary>Código da própria verificação; `null` nas demais. Liveness: o motivo do resultado — na reprovação, `ataque_spoof`, `identidade_divergente`, `luz_reprovada`, `luz_parcial`, `tentativas_esgotadas` ou, na Liveness passiva, `fornecedor_reprovou` (o fornecedor da análise reprovou; conclusivo como os demais); no sandbox, sem métricas, também vem a causa da reprovação. Documento: o motivo do preparo (ex.: `resolucao`).</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public string? Causa { get; set; }

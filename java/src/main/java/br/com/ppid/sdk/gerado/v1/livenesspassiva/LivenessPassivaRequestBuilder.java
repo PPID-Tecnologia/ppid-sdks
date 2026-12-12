@@ -93,6 +93,7 @@ public class LivenessPassivaRequestBuilder extends BaseRequestBuilder {
      * @throws ProblemDto When receiving a 403 status code
      * @throws ProblemDto When receiving a 404 status code
      * @throws ProblemDto When receiving a 409 status code
+     * @throws ProblemDto When receiving a 422 status code
      * @throws ProblemDto When receiving a 503 status code
      */
     @jakarta.annotation.Nullable
@@ -110,6 +111,7 @@ public class LivenessPassivaRequestBuilder extends BaseRequestBuilder {
      * @throws ProblemDto When receiving a 403 status code
      * @throws ProblemDto When receiving a 404 status code
      * @throws ProblemDto When receiving a 409 status code
+     * @throws ProblemDto When receiving a 422 status code
      * @throws ProblemDto When receiving a 503 status code
      */
     @jakarta.annotation.Nullable
@@ -123,6 +125,7 @@ public class LivenessPassivaRequestBuilder extends BaseRequestBuilder {
         errorMapping.put("403", ProblemDto::createFromDiscriminatorValue);
         errorMapping.put("404", ProblemDto::createFromDiscriminatorValue);
         errorMapping.put("409", ProblemDto::createFromDiscriminatorValue);
+        errorMapping.put("422", ProblemDto::createFromDiscriminatorValue);
         errorMapping.put("503", ProblemDto::createFromDiscriminatorValue);
         return this.requestAdapter.send(requestInfo, errorMapping, LivenessPassivaOperationDto::createFromDiscriminatorValue);
     }

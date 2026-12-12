@@ -15,6 +15,16 @@ class OpenLivenessPassivaDto implements AdditionalDataHolder, Parsable
     private ?array $additionalData = null;
     
     /**
+     * @var string|null $estiloId Estilo da página de captura (cor principal e logo) criado pela empresa no portal (página Estilos da captura); vale a versão vigente na criação, mesmo que o estilo mude depois. Removido, inexistente ou de outra empresa ⇒ 422 `CAPTURE_STYLE_NOT_FOUND`. Ausente: o estilo padrão da empresa (sem padrão, o visual da PPID).
+    */
+    private ?string $estiloId = null;
+    
+    /**
+     * @var string|null $returnUrl Para onde a página de captura volta. Depois de normalizada, precisa ser igual a uma entrada da lista de URLs de retorno do Cliente no ambiente da credencial ou começar por uma entrada terminada em `/`; senão 422 `RETURN_URL_NOT_ALLOWED`. Ausente: volta para a entrada padrão da lista (sem padrão, sem retorno).
+    */
+    private ?string $returnUrl = null;
+    
+    /**
      * Instantiates a new OpenLivenessPassivaDto and sets the default values.
     */
     public function __construct() {
@@ -39,13 +49,31 @@ class OpenLivenessPassivaDto implements AdditionalDataHolder, Parsable
     }
 
     /**
+     * Gets the estiloId property value. Estilo da página de captura (cor principal e logo) criado pela empresa no portal (página Estilos da captura); vale a versão vigente na criação, mesmo que o estilo mude depois. Removido, inexistente ou de outra empresa ⇒ 422 `CAPTURE_STYLE_NOT_FOUND`. Ausente: o estilo padrão da empresa (sem padrão, o visual da PPID).
+     * @return string|null
+    */
+    public function getEstiloId(): ?string {
+        return $this->estiloId;
+    }
+
+    /**
      * The deserialization information for the current model
      * @return array<string, callable(ParseNode): void>
     */
     public function getFieldDeserializers(): array {
         $o = $this;
         return  [
+            'estiloId' => fn(ParseNode $n) => $o->setEstiloId($n->getStringValue()),
+            'returnUrl' => fn(ParseNode $n) => $o->setReturnUrl($n->getStringValue()),
         ];
+    }
+
+    /**
+     * Gets the returnUrl property value. Para onde a página de captura volta. Depois de normalizada, precisa ser igual a uma entrada da lista de URLs de retorno do Cliente no ambiente da credencial ou começar por uma entrada terminada em `/`; senão 422 `RETURN_URL_NOT_ALLOWED`. Ausente: volta para a entrada padrão da lista (sem padrão, sem retorno).
+     * @return string|null
+    */
+    public function getReturnUrl(): ?string {
+        return $this->returnUrl;
     }
 
     /**
@@ -53,6 +81,8 @@ class OpenLivenessPassivaDto implements AdditionalDataHolder, Parsable
      * @param SerializationWriter $writer Serialization writer to use to serialize this model
     */
     public function serialize(SerializationWriter $writer): void {
+        $writer->writeStringValue('estiloId', $this->getEstiloId());
+        $writer->writeStringValue('returnUrl', $this->getReturnUrl());
         $writer->writeAdditionalData($this->getAdditionalData());
     }
 
@@ -62,6 +92,22 @@ class OpenLivenessPassivaDto implements AdditionalDataHolder, Parsable
     */
     public function setAdditionalData(?array $value): void {
         $this->additionalData = $value;
+    }
+
+    /**
+     * Sets the estiloId property value. Estilo da página de captura (cor principal e logo) criado pela empresa no portal (página Estilos da captura); vale a versão vigente na criação, mesmo que o estilo mude depois. Removido, inexistente ou de outra empresa ⇒ 422 `CAPTURE_STYLE_NOT_FOUND`. Ausente: o estilo padrão da empresa (sem padrão, o visual da PPID).
+     * @param string|null $value Value to set for the estiloId property.
+    */
+    public function setEstiloId(?string $value): void {
+        $this->estiloId = $value;
+    }
+
+    /**
+     * Sets the returnUrl property value. Para onde a página de captura volta. Depois de normalizada, precisa ser igual a uma entrada da lista de URLs de retorno do Cliente no ambiente da credencial ou começar por uma entrada terminada em `/`; senão 422 `RETURN_URL_NOT_ALLOWED`. Ausente: volta para a entrada padrão da lista (sem padrão, sem retorno).
+     * @param string|null $value Value to set for the returnUrl property.
+    */
+    public function setReturnUrl(?string $value): void {
+        $this->returnUrl = $value;
     }
 
 }

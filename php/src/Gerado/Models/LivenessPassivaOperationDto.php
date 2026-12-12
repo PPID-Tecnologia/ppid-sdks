@@ -16,6 +16,16 @@ class LivenessPassivaOperationDto implements AdditionalDataHolder, Parsable
     private ?array $additionalData = null;
     
     /**
+     * @var string|null $captureToken Token de captura da operação para a página hospedada do SDK (curto; só para o KYC), de mesma validade do `uploadToken`. Não serve ao envio pela API.
+    */
+    private ?string $captureToken = null;
+    
+    /**
+     * @var string|null $captureUrl Página hospedada de captura da liveness passiva, com o `captureToken` no fragmento.
+    */
+    private ?string $captureUrl = null;
+    
+    /**
      * @var DateTime|null $expiraEm Fim da sessão de envio (e da validade do token).
     */
     private ?DateTime $expiraEm = null;
@@ -55,6 +65,22 @@ class LivenessPassivaOperationDto implements AdditionalDataHolder, Parsable
     }
 
     /**
+     * Gets the captureToken property value. Token de captura da operação para a página hospedada do SDK (curto; só para o KYC), de mesma validade do `uploadToken`. Não serve ao envio pela API.
+     * @return string|null
+    */
+    public function getCaptureToken(): ?string {
+        return $this->captureToken;
+    }
+
+    /**
+     * Gets the captureUrl property value. Página hospedada de captura da liveness passiva, com o `captureToken` no fragmento.
+     * @return string|null
+    */
+    public function getCaptureUrl(): ?string {
+        return $this->captureUrl;
+    }
+
+    /**
      * Gets the expiraEm property value. Fim da sessão de envio (e da validade do token).
      * @return DateTime|null
     */
@@ -69,6 +95,8 @@ class LivenessPassivaOperationDto implements AdditionalDataHolder, Parsable
     public function getFieldDeserializers(): array {
         $o = $this;
         return  [
+            'captureToken' => fn(ParseNode $n) => $o->setCaptureToken($n->getStringValue()),
+            'captureUrl' => fn(ParseNode $n) => $o->setCaptureUrl($n->getStringValue()),
             'expiraEm' => fn(ParseNode $n) => $o->setExpiraEm($n->getDateTimeValue()),
             'id' => fn(ParseNode $n) => $o->setId($n->getStringValue()),
             'uploadToken' => fn(ParseNode $n) => $o->setUploadToken($n->getStringValue()),
@@ -96,6 +124,8 @@ class LivenessPassivaOperationDto implements AdditionalDataHolder, Parsable
      * @param SerializationWriter $writer Serialization writer to use to serialize this model
     */
     public function serialize(SerializationWriter $writer): void {
+        $writer->writeStringValue('captureToken', $this->getCaptureToken());
+        $writer->writeStringValue('captureUrl', $this->getCaptureUrl());
         $writer->writeDateTimeValue('expiraEm', $this->getExpiraEm());
         $writer->writeStringValue('id', $this->getId());
         $writer->writeStringValue('uploadToken', $this->getUploadToken());
@@ -108,6 +138,22 @@ class LivenessPassivaOperationDto implements AdditionalDataHolder, Parsable
     */
     public function setAdditionalData(?array $value): void {
         $this->additionalData = $value;
+    }
+
+    /**
+     * Sets the captureToken property value. Token de captura da operação para a página hospedada do SDK (curto; só para o KYC), de mesma validade do `uploadToken`. Não serve ao envio pela API.
+     * @param string|null $value Value to set for the captureToken property.
+    */
+    public function setCaptureToken(?string $value): void {
+        $this->captureToken = $value;
+    }
+
+    /**
+     * Sets the captureUrl property value. Página hospedada de captura da liveness passiva, com o `captureToken` no fragmento.
+     * @param string|null $value Value to set for the captureUrl property.
+    */
+    public function setCaptureUrl(?string $value): void {
+        $this->captureUrl = $value;
     }
 
     /**

@@ -22,6 +22,8 @@ type KycCasosRequestBuilderGetQueryParameters struct {
 	// Deprecated: This property is deprecated, use ColetaAsGetColetaQueryParameterType instead
 	Coleta                              *string                                                                                        "uriparametername:\"coleta\""
 	ColetaAsGetColetaQueryParameterType *i4e83309cd29de61c1c02bc69d48ead787ef5b6c10127b16b7f44d1ede53a6269.GetColetaQueryParameterType "uriparametername:\"coleta\""
+	// CPF da pessoa informada na admissão (igualdade), com ou sem pontuação (`123.456.789-09` ou `12345678909`); exige dígitos verificadores válidos. Só filtra: a resposta nunca traz o CPF.
+	Cpf *string "uriparametername:\"cpf\""
 	// `proximoCursor` da página anterior (opaco).
 	Cursor *string "uriparametername:\"cursor\""
 	// Deprecated: This property is deprecated, use DecisaoAsGetDecisaoQueryParameterType instead
@@ -68,7 +70,7 @@ func (m *KycCasosRequestBuilder) ById(id string) *KycCasosCasosItemRequestBuilde
 // NewKycCasosRequestBuilderInternal instantiates a new KycCasosRequestBuilder and sets the default values.
 func NewKycCasosRequestBuilderInternal(pathParameters map[string]string, requestAdapter i2ae4187f7daee263371cb1c977df639813ab50ffa529013b7437480d1ec0158f.RequestAdapter) *KycCasosRequestBuilder {
 	m := &KycCasosRequestBuilder{
-		BaseRequestBuilder: *i2ae4187f7daee263371cb1c977df639813ab50ffa529013b7437480d1ec0158f.NewBaseRequestBuilder(requestAdapter, "{+baseurl}/v1/kyc/casos{?ate*,coleta*,cursor*,decisao*,desde*,limite*,referenciaExterna*}", pathParameters),
+		BaseRequestBuilder: *i2ae4187f7daee263371cb1c977df639813ab50ffa529013b7437480d1ec0158f.NewBaseRequestBuilder(requestAdapter, "{+baseurl}/v1/kyc/casos{?ate*,coleta*,cpf*,cursor*,decisao*,desde*,limite*,referenciaExterna*}", pathParameters),
 	}
 	return m
 }

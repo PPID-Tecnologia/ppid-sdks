@@ -31,6 +31,14 @@
       },
       "AdmitDossierDto": {
         "properties": {
+          "expectedPrice": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DossierPriceDto"
+              }
+            ],
+            "description": "Preço confirmado; diferente do vigente ⇒ 409 PRICE_CHANGED (nada cobrado)."
+          },
           "inputs": {
             "additionalProperties": {
               "oneOf": [
@@ -690,6 +698,8 @@
                 "liveness_reprovada",
                 "facematch_abaixo_do_limiar",
                 "validacao_biometrica_abaixo_do_limiar",
+                "validacao_biometrica_face_restrita",
+                "validacao_biometrica_certificacao_negativa",
                 "coleta_nao_concluida",
                 "biometria_conflitante",
                 "falha_tecnica",
@@ -708,6 +718,8 @@
                 "validacao_biometrica_biometria_indisponivel",
                 "validacao_biometrica_probabilidade_baixa",
                 "validacao_biometrica_divergencia_dados",
+                "validacao_biometrica_base_conflitante",
+                "validacao_biometrica_imagem_recusada",
                 "validacao_biometrica_zona_cinzenta",
                 "dados_cpf_divergente",
                 "dados_nascimento_divergente",
@@ -3087,7 +3099,7 @@
       "CasoVerificacaoResultadoDto": {
         "properties": {
           "causa": {
-            "description": "Código da própria verificação: o motivo do resultado da Liveness (ex.: `ataque_spoof`) ou do preparo do documento (ex.: `resolucao`); `null` nas demais.",
+            "description": "Código da própria verificação; `null` nas demais. Liveness: o motivo do resultado — na reprovação, `ataque_spoof`, `identidade_divergente`, `luz_reprovada`, `luz_parcial`, `tentativas_esgotadas` ou, na Liveness passiva, `fornecedor_reprovou` (o fornecedor da análise reprovou; conclusivo como os demais); no sandbox, sem métricas, também vem a causa da reprovação. Documento: o motivo do preparo (ex.: `resolucao`).",
             "example": "ataque_spoof",
             "nullable": true,
             "type": "string"
@@ -3147,6 +3159,8 @@
               "liveness_reprovada",
               "facematch_abaixo_do_limiar",
               "validacao_biometrica_abaixo_do_limiar",
+              "validacao_biometrica_face_restrita",
+              "validacao_biometrica_certificacao_negativa",
               "coleta_nao_concluida",
               "biometria_conflitante",
               "falha_tecnica",
@@ -3165,6 +3179,8 @@
               "validacao_biometrica_biometria_indisponivel",
               "validacao_biometrica_probabilidade_baixa",
               "validacao_biometrica_divergencia_dados",
+              "validacao_biometrica_base_conflitante",
+              "validacao_biometrica_imagem_recusada",
               "validacao_biometrica_zona_cinzenta",
               "dados_cpf_divergente",
               "dados_nascimento_divergente",
@@ -6725,7 +6741,7 @@
             "type": "string"
           },
           "deadline": {
-            "description": "Prazo absoluto da execução: admissão + 120 s.",
+            "description": "Prazo absoluto da execução: admissão + 120 s, ou até 10 min no produto de longa duração.",
             "example": "2026-10-02T12:02:00.000Z",
             "type": "string"
           },
@@ -7832,6 +7848,15 @@
       },
       "LivenessPassivaOperationDto": {
         "properties": {
+          "captureToken": {
+            "description": "Token de captura da operação para a página hospedada do SDK (curto; só para o KYC), de mesma validade do `uploadToken`. Não serve ao envio pela API.",
+            "type": "string"
+          },
+          "captureUrl": {
+            "description": "Página hospedada de captura da liveness passiva, com o `captureToken` no fragmento.",
+            "example": "https://acme.ppid.com.br/onboarding/liveness-passiva#t=…",
+            "type": "string"
+          },
           "expiraEm": {
             "description": "Fim da sessão de envio (e da validade do token).",
             "format": "date-time",
@@ -7849,6 +7874,8 @@
         "required": [
           "id",
           "uploadToken",
+          "captureToken",
+          "captureUrl",
           "expiraEm"
         ],
         "type": "object"
@@ -7889,7 +7916,7 @@
             "type": "string"
           },
           "nota": {
-            "description": "Nota da análise (texto decimal de 4 casas, 0–1); só em `aprovada` e `reprovada`.",
+            "description": "Nota da análise (texto decimal de 4 casas, 0–1); presente quando o fornecedor avaliou a captura; pode ser nula em `reprovada`.",
             "example": "0.9100",
             "nullable": true,
             "pattern": "^(0|1)\\.\\d{4}$",
@@ -8260,7 +8287,20 @@
         "type": "object"
       },
       "OpenLivenessPassivaDto": {
-        "properties": {},
+        "properties": {
+          "estiloId": {
+            "description": "Estilo da página de captura (cor principal e logo) criado pela empresa no portal (página Estilos da captura); vale a versão vigente na criação, mesmo que o estilo mude depois. Removido, inexistente ou de outra empresa ⇒ 422 `CAPTURE_STYLE_NOT_FOUND`. Ausente: o estilo padrão da empresa (sem padrão, o visual da PPID).",
+            "example": "est_0aaaaaaaaaaaaaaaaaaaaaaaaa",
+            "type": "string"
+          },
+          "returnUrl": {
+            "description": "Para onde a página de captura volta. Depois de normalizada, precisa ser igual a uma entrada da lista de URLs de retorno do Cliente no ambiente da credencial ou começar por uma entrada terminada em `/`; senão 422 `RETURN_URL_NOT_ALLOWED`. Ausente: volta para a entrada padrão da lista (sem padrão, sem retorno).",
+            "example": "https://cliente.example/volta",
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "PosicaoAdmitidaDto": {
@@ -10405,6 +10445,16 @@
               "minLength": 1,
               "type": "string"
             }
+          },
+          {
+            "description": "CPF (11 dígitos) ou CNPJ (14 posições) informado como entrada do dossiê (`cpf` ou `cnpj`), com ou sem pontuação; exige dígitos verificadores válidos. Só filtra: a resposta nunca traz o documento. Dossiê com o conteúdo já descartado (retenção) não aparece por este filtro. Não combina com `idempotencyKey`.",
+            "in": "query",
+            "name": "documento",
+            "required": false,
+            "schema": {
+              "example": "11222333000181",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -10594,7 +10644,7 @@
                 }
               }
             },
-            "description": "IDEMPOTENCY_KEY_REUSED, PRODUCT_UNAVAILABLE, INSUFFICIENT_CREDIT (teto do pós-pago), INSUFFICIENT_BALANCE (saldo do pré-pago), NO_ACTIVE_CONTRACT (produção sem contrato vigente), DEMO_EXPIRED (demonstração vencida) ou INTERNAL_BUDGET_EXHAUSTED."
+            "description": "IDEMPOTENCY_KEY_REUSED, PRODUCT_UNAVAILABLE, PRICE_CHANGED (preço confirmado diferente do vigente; nada cobrado), INSUFFICIENT_CREDIT (teto do pós-pago), INSUFFICIENT_BALANCE (saldo do pré-pago), NO_ACTIVE_CONTRACT (produção sem contrato vigente), DEMO_EXPIRED (demonstração vencida) ou INTERNAL_BUDGET_EXHAUSTED."
           },
           "503": {
             "content": {
@@ -11311,6 +11361,16 @@
             }
           },
           {
+            "description": "CPF da pessoa informada na admissão (igualdade), com ou sem pontuação (`123.456.789-09` ou `12345678909`); exige dígitos verificadores válidos. Só filtra: a resposta nunca traz o CPF.",
+            "in": "query",
+            "name": "cpf",
+            "required": false,
+            "schema": {
+              "example": "12345678909",
+              "type": "string"
+            }
+          },
+          {
             "description": "Admissão a partir de (inclusive); RFC 3339 com zona.",
             "in": "query",
             "name": "desde",
@@ -11951,6 +12011,16 @@
                 "encerrando",
                 "concluido"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "CPF da pessoa de alguma posição (igualdade), com ou sem pontuação (`123.456.789-09` ou `12345678909`); exige dígitos verificadores válidos. Casa pelo digest gravado na posição; só filtra, a resposta nunca traz o CPF. Processo concluído já teve o digest descartado e não aparece por este filtro.",
+            "in": "query",
+            "name": "cpf",
+            "required": false,
+            "schema": {
+              "example": "12345678909",
               "type": "string"
             }
           }
@@ -12806,7 +12876,7 @@
                 }
               }
             },
-            "description": "Operação admitida, com o token de envio."
+            "description": "Operação admitida, com o token de envio e o token e a URL de captura do SDK."
           },
           "400": {
             "content": {
@@ -12867,6 +12937,16 @@
               }
             },
             "description": "IDEMPOTENCY_KEY_REUSED, PRODUCT_UNAVAILABLE, INSUFFICIENT_CREDIT (teto do pós-pago), INSUFFICIENT_BALANCE (saldo do pré-pago), NO_ACTIVE_CONTRACT (produção sem contrato vigente), DEMO_EXPIRED (demonstração vencida) ou INTERNAL_BUDGET_EXHAUSTED."
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDto"
+                }
+              }
+            },
+            "description": "RETURN_URL_NOT_ALLOWED (URL de retorno fora da lista da empresa) ou CAPTURE_STYLE_NOT_FOUND (estilo removido, inexistente ou de outra empresa)."
           },
           "503": {
             "content": {

@@ -14,6 +14,22 @@ namespace Ppid.Sdk.Gerado.Models
     {
         /// <summary>Stores additional data not described in the OpenAPI description found when deserializing. Can be used for serialization as well.</summary>
         public IDictionary<string, object> AdditionalData { get; set; }
+        /// <summary>Token de captura da operação para a página hospedada do SDK (curto; só para o KYC), de mesma validade do `uploadToken`. Não serve ao envio pela API.</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+        public string? CaptureToken { get; set; }
+#nullable restore
+#else
+        public string CaptureToken { get; set; }
+#endif
+        /// <summary>Página hospedada de captura da liveness passiva, com o `captureToken` no fragmento.</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+        public string? CaptureUrl { get; set; }
+#nullable restore
+#else
+        public string CaptureUrl { get; set; }
+#endif
         /// <summary>Fim da sessão de envio (e da validade do token).</summary>
         public DateTimeOffset? ExpiraEm { get; set; }
         /// <summary>The id property</summary>
@@ -57,6 +73,8 @@ namespace Ppid.Sdk.Gerado.Models
         {
             return new Dictionary<string, Action<IParseNode>>
             {
+                { "captureToken", n => { CaptureToken = n.GetStringValue(); } },
+                { "captureUrl", n => { CaptureUrl = n.GetStringValue(); } },
                 { "expiraEm", n => { ExpiraEm = n.GetDateTimeOffsetValue(); } },
                 { "id", n => { Id = n.GetStringValue(); } },
                 { "uploadToken", n => { UploadToken = n.GetStringValue(); } },
@@ -69,6 +87,8 @@ namespace Ppid.Sdk.Gerado.Models
         public virtual void Serialize(ISerializationWriter writer)
         {
             if(ReferenceEquals(writer, null)) throw new ArgumentNullException(nameof(writer));
+            writer.WriteStringValue("captureToken", CaptureToken);
+            writer.WriteStringValue("captureUrl", CaptureUrl);
             writer.WriteDateTimeOffsetValue("expiraEm", ExpiraEm);
             writer.WriteStringValue("id", Id);
             writer.WriteStringValue("uploadToken", UploadToken);

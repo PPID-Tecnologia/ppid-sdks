@@ -30,7 +30,7 @@ namespace Ppid.Sdk.Gerado.Models
 #else
         public string CancelRequestedAt { get; set; }
 #endif
-        /// <summary>Prazo absoluto da execução: admissão + 120 s.</summary>
+        /// <summary>Prazo absoluto da execução: admissão + 120 s, ou até 10 min no produto de longa duração.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
         public string? Deadline { get; set; }

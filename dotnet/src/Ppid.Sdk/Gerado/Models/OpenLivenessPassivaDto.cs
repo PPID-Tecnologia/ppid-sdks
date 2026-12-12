@@ -14,6 +14,22 @@ namespace Ppid.Sdk.Gerado.Models
     {
         /// <summary>Stores additional data not described in the OpenAPI description found when deserializing. Can be used for serialization as well.</summary>
         public IDictionary<string, object> AdditionalData { get; set; }
+        /// <summary>Estilo da página de captura (cor principal e logo) criado pela empresa no portal (página Estilos da captura); vale a versão vigente na criação, mesmo que o estilo mude depois. Removido, inexistente ou de outra empresa ⇒ 422 `CAPTURE_STYLE_NOT_FOUND`. Ausente: o estilo padrão da empresa (sem padrão, o visual da PPID).</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+        public string? EstiloId { get; set; }
+#nullable restore
+#else
+        public string EstiloId { get; set; }
+#endif
+        /// <summary>Para onde a página de captura volta. Depois de normalizada, precisa ser igual a uma entrada da lista de URLs de retorno do Cliente no ambiente da credencial ou começar por uma entrada terminada em `/`; senão 422 `RETURN_URL_NOT_ALLOWED`. Ausente: volta para a entrada padrão da lista (sem padrão, sem retorno).</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+        public string? ReturnUrl { get; set; }
+#nullable restore
+#else
+        public string ReturnUrl { get; set; }
+#endif
         /// <summary>
         /// Instantiates a new <see cref="global::Ppid.Sdk.Gerado.Models.OpenLivenessPassivaDto"/> and sets the default values.
         /// </summary>
@@ -39,6 +55,8 @@ namespace Ppid.Sdk.Gerado.Models
         {
             return new Dictionary<string, Action<IParseNode>>
             {
+                { "estiloId", n => { EstiloId = n.GetStringValue(); } },
+                { "returnUrl", n => { ReturnUrl = n.GetStringValue(); } },
             };
         }
         /// <summary>
@@ -48,6 +66,8 @@ namespace Ppid.Sdk.Gerado.Models
         public virtual void Serialize(ISerializationWriter writer)
         {
             if(ReferenceEquals(writer, null)) throw new ArgumentNullException(nameof(writer));
+            writer.WriteStringValue("estiloId", EstiloId);
+            writer.WriteStringValue("returnUrl", ReturnUrl);
             writer.WriteAdditionalData(AdditionalData);
         }
     }

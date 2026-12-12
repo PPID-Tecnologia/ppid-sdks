@@ -35,7 +35,7 @@ namespace Ppid.Sdk.Gerado.V1.Kyc.Casos
         /// </summary>
         /// <param name="pathParameters">Path parameters for the request</param>
         /// <param name="requestAdapter">The request adapter to use to execute the requests.</param>
-        public CasosRequestBuilder(Dictionary<string, object> pathParameters, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/v1/kyc/casos{?ate*,coleta*,cursor*,decisao*,desde*,limite*,referenciaExterna*}", pathParameters)
+        public CasosRequestBuilder(Dictionary<string, object> pathParameters, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/v1/kyc/casos{?ate*,coleta*,cpf*,cursor*,decisao*,desde*,limite*,referenciaExterna*}", pathParameters)
         {
         }
         /// <summary>
@@ -43,7 +43,7 @@ namespace Ppid.Sdk.Gerado.V1.Kyc.Casos
         /// </summary>
         /// <param name="rawUrl">The raw URL to use for the request builder.</param>
         /// <param name="requestAdapter">The request adapter to use to execute the requests.</param>
-        public CasosRequestBuilder(string rawUrl, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/v1/kyc/casos{?ate*,coleta*,cursor*,decisao*,desde*,limite*,referenciaExterna*}", rawUrl)
+        public CasosRequestBuilder(string rawUrl, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/v1/kyc/casos{?ate*,coleta*,cpf*,cursor*,decisao*,desde*,limite*,referenciaExterna*}", rawUrl)
         {
         }
         /// <summary>
@@ -198,6 +198,16 @@ namespace Ppid.Sdk.Gerado.V1.Kyc.Casos
             [QueryParameter("coleta")]
             public global::Ppid.Sdk.Gerado.V1.Kyc.Casos.GetColetaQueryParameterType? ColetaAsGetColetaQueryParameterType { get; set; }
             #pragma warning restore CS1591
+            /// <summary>CPF da pessoa informada na admissão (igualdade), com ou sem pontuação (`123.456.789-09` ou `12345678909`); exige dígitos verificadores válidos. Só filtra: a resposta nunca traz o CPF.</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+            [QueryParameter("cpf")]
+            public string? Cpf { get; set; }
+#nullable restore
+#else
+            [QueryParameter("cpf")]
+            public string Cpf { get; set; }
+#endif
             /// <summary>`proximoCursor` da página anterior (opaco).</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
