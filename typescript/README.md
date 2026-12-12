@@ -72,6 +72,20 @@ const pdf = await ppid.facematch.relatorioPdf(r.id!); // ReadableStream de bytes
 
 Em vez de `selfie` pode-se passar `livenessSessionId`. Prazo padrão de espera: 60 s (`prazoMs`). A liveness passiva segue o mesmo modelo: `ppid.livenessPassiva.verificar({ imagem })`.
 
+## Liveness passiva pela página hospedada
+
+Em vez de enviar a foto pelo backend, abra a operação para a página de captura da PPID: a página guia o rosto da pessoa e envia as imagens sozinha. Entregue ao app (de preferência com os [SDKs de captura](https://github.com/PPID-Tecnologia/ppid-captura-sdks)) ou ao navegador **somente a `captureUrl`**. O `uploadToken` e o token de captura nunca saem do SDK.
+
+```ts
+const captura = await ppid.livenessPassiva.abrirCaptura({ returnUrl: 'https://seusite.com.br/volta' });
+// responda ao app/navegador só com captura.captureUrl
+
+const resultado = await ppid.livenessPassiva.aguardar(captura.id); // prazo padrão: expiraEm + 30 s
+console.log(resultado.desfecho);
+```
+
+`abrirCaptura` aceita também `estiloId` (estilo da página criado no portal), `chaveIdempotencia` e `cenarioSandbox`. Numa operação que este cliente não abriu, o prazo padrão do `aguardar` continua 60 s.
+
 ## Liveness ativa
 
 A liveness ativa acontece no dispositivo da pessoa. O servidor abre a sessão e entrega **somente a `captureUrl`**; o app ou navegador abre essa URL. O token de captura nunca passa pelo SDK.
@@ -116,7 +130,7 @@ Toda falha da API ou de transporte vira `PpidError`:
 | `correlationId` | informe ao suporte da PPID |
 | `erros` | erros por campo (`{ pointer, code, detail }`, ex.: validação 400); vazio se o servidor não mandou |
 
-`PpidTempoEsgotado` (com `operacaoId`) indica que o prazo do `aguardar` acabou; a operação continua no servidor. Chave, segredo, token e `uploadToken` nunca aparecem em log, mensagem ou exceção.
+`PpidTempoEsgotado` (com `operacaoId`) indica que o prazo do `aguardar` acabou; a operação continua no servidor. Chave, segredo, token, `uploadToken` e token de captura nunca aparecem em log, mensagem ou exceção.
 
 ## Retentativas, cancelamento e prazo
 
