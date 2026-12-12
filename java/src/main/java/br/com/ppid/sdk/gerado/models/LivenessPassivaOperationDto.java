@@ -15,6 +15,14 @@ public class LivenessPassivaOperationDto implements AdditionalDataHolder, Parsab
      */
     private Map<String, Object> additionalData;
     /**
+     * Token de captura da operao para a pgina hospedada do SDK (curto; s para o KYC), de mesma validade do `uploadToken`. No serve ao envio pela API.
+     */
+    private String captureToken;
+    /**
+     * Pgina hospedada de captura da liveness passiva, com o `captureToken` no fragmento.
+     */
+    private String captureUrl;
+    /**
      * Fim da sesso de envio (e da validade do token).
      */
     private OffsetDateTime expiraEm;
@@ -51,6 +59,22 @@ public class LivenessPassivaOperationDto implements AdditionalDataHolder, Parsab
         return this.additionalData;
     }
     /**
+     * Gets the captureToken property value. Token de captura da operao para a pgina hospedada do SDK (curto; s para o KYC), de mesma validade do `uploadToken`. No serve ao envio pela API.
+     * @return a {@link String}
+     */
+    @jakarta.annotation.Nullable
+    public String getCaptureToken() {
+        return this.captureToken;
+    }
+    /**
+     * Gets the captureUrl property value. Pgina hospedada de captura da liveness passiva, com o `captureToken` no fragmento.
+     * @return a {@link String}
+     */
+    @jakarta.annotation.Nullable
+    public String getCaptureUrl() {
+        return this.captureUrl;
+    }
+    /**
      * Gets the expiraEm property value. Fim da sesso de envio (e da validade do token).
      * @return a {@link OffsetDateTime}
      */
@@ -64,7 +88,9 @@ public class LivenessPassivaOperationDto implements AdditionalDataHolder, Parsab
      */
     @jakarta.annotation.Nonnull
     public Map<String, java.util.function.Consumer<ParseNode>> getFieldDeserializers() {
-        final HashMap<String, java.util.function.Consumer<ParseNode>> deserializerMap = new HashMap<String, java.util.function.Consumer<ParseNode>>(3);
+        final HashMap<String, java.util.function.Consumer<ParseNode>> deserializerMap = new HashMap<String, java.util.function.Consumer<ParseNode>>(5);
+        deserializerMap.put("captureToken", (n) -> { this.setCaptureToken(n.getStringValue()); });
+        deserializerMap.put("captureUrl", (n) -> { this.setCaptureUrl(n.getStringValue()); });
         deserializerMap.put("expiraEm", (n) -> { this.setExpiraEm(n.getOffsetDateTimeValue()); });
         deserializerMap.put("id", (n) -> { this.setId(n.getStringValue()); });
         deserializerMap.put("uploadToken", (n) -> { this.setUploadToken(n.getStringValue()); });
@@ -92,6 +118,8 @@ public class LivenessPassivaOperationDto implements AdditionalDataHolder, Parsab
      */
     public void serialize(@jakarta.annotation.Nonnull final SerializationWriter writer) {
         Objects.requireNonNull(writer);
+        writer.writeStringValue("captureToken", this.getCaptureToken());
+        writer.writeStringValue("captureUrl", this.getCaptureUrl());
         writer.writeOffsetDateTimeValue("expiraEm", this.getExpiraEm());
         writer.writeStringValue("id", this.getId());
         writer.writeStringValue("uploadToken", this.getUploadToken());
@@ -103,6 +131,20 @@ public class LivenessPassivaOperationDto implements AdditionalDataHolder, Parsab
      */
     public void setAdditionalData(@jakarta.annotation.Nullable final Map<String, Object> value) {
         this.additionalData = value;
+    }
+    /**
+     * Sets the captureToken property value. Token de captura da operao para a pgina hospedada do SDK (curto; s para o KYC), de mesma validade do `uploadToken`. No serve ao envio pela API.
+     * @param value Value to set for the captureToken property.
+     */
+    public void setCaptureToken(@jakarta.annotation.Nullable final String value) {
+        this.captureToken = value;
+    }
+    /**
+     * Sets the captureUrl property value. Pgina hospedada de captura da liveness passiva, com o `captureToken` no fragmento.
+     * @param value Value to set for the captureUrl property.
+     */
+    public void setCaptureUrl(@jakarta.annotation.Nullable final String value) {
+        this.captureUrl = value;
     }
     /**
      * Sets the expiraEm property value. Fim da sesso de envio (e da validade do token).

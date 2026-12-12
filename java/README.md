@@ -3,7 +3,7 @@
 SDK de **servidor** da PPID para Java 17+. Troca a chave de API por token, renova o token, repete chamadas com segurança, mapeia erros e traz fachadas para dossiê, FaceMatch, liveness e webhooks. As chamadas são **síncronas**.
 
 > **ATENÇÃO: a chave de API nunca pode ir para um app móvel, para o navegador ou para qualquer código entregue ao usuário final.**
-> Ela é um segredo do seu servidor. Quem tiver a chave consulta e cobra em nome da sua empresa. Para a liveness ativa, entregue ao app ou ao navegador da pessoa **apenas** a `captureUrl`.
+> Ela é um segredo do seu servidor. Quem tiver a chave consulta e cobra em nome da sua empresa. Para a liveness ativa e para a captura da liveness passiva pela página hospedada, entregue ao app ou ao navegador da pessoa **apenas** a `captureUrl`.
 
 ## Instalação
 
@@ -11,7 +11,7 @@ SDK de **servidor** da PPID para Java 17+. Troca a chave de API por token, renov
 <dependency>
   <groupId>br.com.ppid</groupId>
   <artifactId>ppid-sdk</artifactId>
-  <version>0.2.0</version>
+  <version>0.3.0</version>
 </dependency>
 ```
 
@@ -91,6 +91,19 @@ try (var pdf = ppid.facematch().relatorioPdf(r.getId())) { // InputStream
 ```
 
 Em vez de `selfie` pode-se passar `livenessSessionId`. Prazo padrão de espera: 60 s (`prazo(Duration)`). A liveness passiva segue o mesmo modelo: `ppid.livenessPassiva().verificar(LivenessPassiva.VerificarParams.builder().imagem(bytes).build())`.
+
+Se a foto da liveness passiva for capturada pela página hospedada da PPID (e não enviada pelo seu servidor), use `abrirCaptura`: o servidor abre a operação e entrega **somente a `captureUrl`**; o app ou navegador da pessoa abre essa URL, e a página envia a imagem. O `uploadToken` e o token de captura nunca saem do SDK.
+
+```java
+LivenessPassiva.CapturaLivenessPassiva captura = ppid.livenessPassiva().abrirCaptura(
+        LivenessPassiva.AbrirCapturaParams.builder().returnUrl("https://seusite.com.br/volta").build());
+// responda ao app/navegador só com captura.captureUrl()
+
+var resultado = ppid.livenessPassiva().aguardar(captura.id()); // prazo padrão: expiraEm + 30 s
+System.out.println(resultado.getEstado() + " " + resultado.getDesfecho());
+```
+
+Até a pessoa enviar a foto, o estado é `aguardando_envio`. `estiloId(...)` aplica um estilo da página de captura criado no portal.
 
 ## Liveness ativa
 

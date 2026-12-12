@@ -3,7 +3,7 @@
 SDK de **servidor** da PPID para .NET 8 e .NET 10. Troca a chave de API por token, renova o token, repete chamadas com segurança, mapeia erros e traz fachadas para dossiê, FaceMatch, liveness e webhooks. Todas as chamadas são assíncronas (`…Async`) e aceitam `CancellationToken`.
 
 > **ATENÇÃO: a chave de API nunca pode ir para um app móvel, para o navegador ou para qualquer código entregue ao usuário final.**
-> Ela é um segredo do seu servidor. Quem tiver a chave consulta e cobra em nome da sua empresa. Para a liveness ativa, entregue ao app ou ao navegador da pessoa **apenas** a `CaptureUrl`.
+> Ela é um segredo do seu servidor. Quem tiver a chave consulta e cobra em nome da sua empresa. Para a liveness ativa e a passiva pela página hospedada, entregue ao app ou ao navegador da pessoa **apenas** a `CaptureUrl`.
 
 ## Instalação
 
@@ -104,6 +104,24 @@ var sessao = await ppid.Liveness.AbrirSessaoAsync(new AbrirSessaoLivenessParamet
 var resultado = await ppid.Liveness.AguardarAsync(sessao.Id); // prazo padrão: ExpiraEm + 30 s
 Console.WriteLine(resultado.Estado);
 ```
+
+## Liveness passiva pela página hospedada
+
+Para a pessoa tirar a foto na página de captura da PPID (no navegador ou no SDK de captura), abra a operação com `AbrirCapturaAsync` e entregue ao app ou navegador **somente a `CaptureUrl`**. O SDK devolve só `Id`, `CaptureUrl` e `ExpiraEm`; o token de envio e o token de captura nunca saem dele.
+
+```csharp
+var captura = await ppid.LivenessPassiva.AbrirCapturaAsync(new AbrirCapturaLivenessPassivaParametros
+{
+    ReturnUrl = "https://seusite.com.br/volta", // opcional; precisa estar nas URLs de retorno do Cliente
+    EstiloId = "est_...",                       // opcional; estilo criado no portal
+});
+// responda ao app/navegador só com captura.CaptureUrl
+
+var resultado = await ppid.LivenessPassiva.AguardarAsync(captura.Id); // prazo padrão: ExpiraEm + 30 s
+Console.WriteLine(resultado.Desfecho);
+```
+
+Enquanto ninguém captura, `ObterAsync` devolve `estado: aguardando_envio`.
 
 ## Webhooks
 

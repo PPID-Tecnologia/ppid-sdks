@@ -458,6 +458,86 @@ final class ProdutosTest extends TestCase
         self::assertCount(2, $srv->doCaminho('POST', '/v1/liveness-passiva/lvp_x/imagem'));
     }
 
+    // ---- liveness passiva pela página hospedada (abrirCaptura) ----
+
+    #[Test]
+    public function abrirCaptura_devolve_so_id_captureUrl_e_expiraEm_e_manda_returnUrl_e_estiloId_no_corpo(): void
+    {
+        [$srv, , $cliente] = $this->montar([
+            'POST /v1/liveness-passiva' => [Servidor::json(201, [
+                'id' => 'lvp_x',
+                'uploadToken' => 'upl-segredo',
+                'captureToken' => 'cap-segredo',
+                'captureUrl' => 'https://acme.ppid.app.br/onboarding/liveness-passiva#t=cap-segredo',
+                'expiraEm' => self::AGORA,
+            ])],
+        ]);
+        $aberta = $cliente->livenessPassiva()->abrirCaptura(returnUrl: 'https://cliente.exemplo/volta', estiloId: 'est_x', cenarioSandbox: 'aprovada');
+        $campos = array_keys(get_object_vars($aberta));
+        sort($campos);
+        self::assertSame(['captureUrl', 'expiraEm', 'id'], $campos);
+        self::assertSame('lvp_x', $aberta->id);
+        self::assertSame('https://acme.ppid.app.br/onboarding/liveness-passiva#t=cap-segredo', $aberta->captureUrl);
+        self::assertSame(self::AGORA, $aberta->expiraEm->format('Y-m-d\TH:i:s.v\Z'));
+        $texto = json_encode($aberta) . print_r($aberta, true) . var_export($aberta, true);
+        self::assertStringNotContainsString('upl-segredo', $texto);
+        $pedido = $srv->doCaminho('POST', '/v1/liveness-passiva')[0];
+        self::assertSame(self::ordenado(['returnUrl' => 'https://cliente.exemplo/volta', 'estiloId' => 'est_x']), self::ordenado(self::corpo($pedido)));
+        self::assertMatchesRegularExpression('/^[0-9a-f-]{36}$/', $pedido['cabecalhos']['idempotency-key']);
+        self::assertSame('aprovada', $pedido['cabecalhos']['x-sandbox-scenario']);
+    }
+
+    #[Test]
+    public function abrirCaptura_sem_parametros_manda_corpo_vazio(): void
+    {
+        [$srv, , $cliente] = $this->montar([
+            'POST /v1/liveness-passiva' => [Servidor::json(201, ['id' => 'lvp_x', 'uploadToken' => 'u', 'captureToken' => 'c', 'captureUrl' => 'https://c/#t=c', 'expiraEm' => self::AGORA])],
+        ]);
+        $cliente->livenessPassiva()->abrirCaptura();
+        self::assertSame('{}', $srv->doCaminho('POST', '/v1/liveness-passiva')[0]['corpo']);
+    }
+
+    #[Test]
+    public function abrirCaptura_o_prazo_padrao_da_espera_e_expiraEm_mais_30_s(): void
+    {
+        $relogio = new RelogioFalso();
+        $expiraEm = gmdate('Y-m-d\TH:i:s', intdiv($relogio->agora() + 300_000, 1000)) . '.000Z';
+        [, , $cliente] = $this->montar([
+            'POST /v1/liveness-passiva' => [Servidor::json(201, ['id' => 'lvp_x', 'uploadToken' => 'u', 'captureToken' => 'c', 'captureUrl' => 'https://c/#t=c', 'expiraEm' => $expiraEm])],
+            'GET /v1/liveness-passiva/lvp_x' => [Servidor::json(200, self::passiva('aguardando_envio'))],
+        ], ['relogio' => $relogio]);
+        $cliente->livenessPassiva()->abrirCaptura();
+        $erro = self::erro(fn () => $cliente->livenessPassiva()->aguardar('lvp_x'));
+        self::assertInstanceOf(PpidTempoEsgotado::class, $erro);
+        self::assertSame(330_000, array_sum($relogio->esperas));
+    }
+
+    #[Test]
+    public function liveness_passiva_que_este_cliente_nao_abriu_continua_com_60_s_de_prazo_padrao(): void
+    {
+        $relogio = new RelogioFalso();
+        [, , $cliente] = $this->montar([
+            'GET /v1/liveness-passiva/lvp_outra' => [Servidor::json(200, self::passiva('aguardando_envio'))],
+        ], ['relogio' => $relogio]);
+        $erro = self::erro(fn () => $cliente->livenessPassiva()->aguardar('lvp_outra'));
+        self::assertInstanceOf(PpidTempoEsgotado::class, $erro);
+        self::assertSame(60_000, array_sum($relogio->esperas));
+    }
+
+    #[Test]
+    public function obter_logo_depois_de_abrirCaptura_repete_o_404_e_le_a_operacao(): void
+    {
+        $relogio = new RelogioFalso();
+        [$srv, , $cliente] = $this->montar([
+            'POST /v1/liveness-passiva' => [Servidor::json(201, ['id' => 'lvp_x', 'uploadToken' => 'u', 'captureToken' => 'c', 'captureUrl' => 'https://c/#t=c', 'expiraEm' => self::AGORA])],
+            'GET /v1/liveness-passiva/lvp_x' => [Servidor::problema(404, self::NAO_ENCONTRADA), Servidor::json(200, self::passiva('aguardando_envio'))],
+        ], ['relogio' => $relogio]);
+        $aberta = $cliente->livenessPassiva()->abrirCaptura();
+        self::assertSame('aguardando_envio', $cliente->livenessPassiva()->obter($aberta->id)->getEstado()?->value());
+        self::assertCount(2, $srv->doCaminho('GET', '/v1/liveness-passiva/lvp_x'));
+        self::assertSame([250], $relogio->esperas);
+    }
+
     // ---- liveness ativa ----
 
     #[Test]

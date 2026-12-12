@@ -10,6 +10,10 @@ import (
 type OpenLivenessPassivaDto struct {
 	// Stores additional data not described in the OpenAPI description found when deserializing. Can be used for serialization as well.
 	additionalData map[string]any
+	// Estilo da página de captura (cor principal e logo) criado pela empresa no portal (página Estilos da captura); vale a versão vigente na criação, mesmo que o estilo mude depois. Removido, inexistente ou de outra empresa ⇒ 422 `CAPTURE_STYLE_NOT_FOUND`. Ausente: o estilo padrão da empresa (sem padrão, o visual da PPID).
+	estiloId *string
+	// Para onde a página de captura volta. Depois de normalizada, precisa ser igual a uma entrada da lista de URLs de retorno do Cliente no ambiente da credencial ou começar por uma entrada terminada em `/`; senão 422 `RETURN_URL_NOT_ALLOWED`. Ausente: volta para a entrada padrão da lista (sem padrão, sem retorno).
+	returnUrl *string
 }
 
 // NewOpenLivenessPassivaDto instantiates a new OpenLivenessPassivaDto and sets the default values.
@@ -31,15 +35,59 @@ func (m *OpenLivenessPassivaDto) GetAdditionalData() map[string]any {
 	return m.additionalData
 }
 
+// GetEstiloId gets the estiloId property value. Estilo da página de captura (cor principal e logo) criado pela empresa no portal (página Estilos da captura); vale a versão vigente na criação, mesmo que o estilo mude depois. Removido, inexistente ou de outra empresa ⇒ 422 `CAPTURE_STYLE_NOT_FOUND`. Ausente: o estilo padrão da empresa (sem padrão, o visual da PPID).
+// returns a *string when successful
+func (m *OpenLivenessPassivaDto) GetEstiloId() *string {
+	return m.estiloId
+}
+
 // GetFieldDeserializers the deserialization information for the current model
 // returns a map[string]func(i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.ParseNode) error when successful
 func (m *OpenLivenessPassivaDto) GetFieldDeserializers() map[string]func(i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.ParseNode) error {
 	res := make(map[string]func(i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.ParseNode) error)
+	res["estiloId"] = func(n i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.ParseNode) error {
+		val, err := n.GetStringValue()
+		if err != nil {
+			return err
+		}
+		if val != nil {
+			m.SetEstiloId(val)
+		}
+		return nil
+	}
+	res["returnUrl"] = func(n i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.ParseNode) error {
+		val, err := n.GetStringValue()
+		if err != nil {
+			return err
+		}
+		if val != nil {
+			m.SetReturnUrl(val)
+		}
+		return nil
+	}
 	return res
+}
+
+// GetReturnUrl gets the returnUrl property value. Para onde a página de captura volta. Depois de normalizada, precisa ser igual a uma entrada da lista de URLs de retorno do Cliente no ambiente da credencial ou começar por uma entrada terminada em `/`; senão 422 `RETURN_URL_NOT_ALLOWED`. Ausente: volta para a entrada padrão da lista (sem padrão, sem retorno).
+// returns a *string when successful
+func (m *OpenLivenessPassivaDto) GetReturnUrl() *string {
+	return m.returnUrl
 }
 
 // Serialize serializes information the current object
 func (m *OpenLivenessPassivaDto) Serialize(writer i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.SerializationWriter) error {
+	{
+		err := writer.WriteStringValue("estiloId", m.GetEstiloId())
+		if err != nil {
+			return err
+		}
+	}
+	{
+		err := writer.WriteStringValue("returnUrl", m.GetReturnUrl())
+		if err != nil {
+			return err
+		}
+	}
 	{
 		err := writer.WriteAdditionalData(m.GetAdditionalData())
 		if err != nil {
@@ -54,7 +102,21 @@ func (m *OpenLivenessPassivaDto) SetAdditionalData(value map[string]any) {
 	m.additionalData = value
 }
 
+// SetEstiloId sets the estiloId property value. Estilo da página de captura (cor principal e logo) criado pela empresa no portal (página Estilos da captura); vale a versão vigente na criação, mesmo que o estilo mude depois. Removido, inexistente ou de outra empresa ⇒ 422 `CAPTURE_STYLE_NOT_FOUND`. Ausente: o estilo padrão da empresa (sem padrão, o visual da PPID).
+func (m *OpenLivenessPassivaDto) SetEstiloId(value *string) {
+	m.estiloId = value
+}
+
+// SetReturnUrl sets the returnUrl property value. Para onde a página de captura volta. Depois de normalizada, precisa ser igual a uma entrada da lista de URLs de retorno do Cliente no ambiente da credencial ou começar por uma entrada terminada em `/`; senão 422 `RETURN_URL_NOT_ALLOWED`. Ausente: volta para a entrada padrão da lista (sem padrão, sem retorno).
+func (m *OpenLivenessPassivaDto) SetReturnUrl(value *string) {
+	m.returnUrl = value
+}
+
 type OpenLivenessPassivaDtoable interface {
 	i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.AdditionalDataHolder
 	i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.Parsable
+	GetEstiloId() *string
+	GetReturnUrl() *string
+	SetEstiloId(value *string)
+	SetReturnUrl(value *string)
 }

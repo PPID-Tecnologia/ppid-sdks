@@ -11,6 +11,10 @@ import (
 type LivenessPassivaOperationDto struct {
 	// Stores additional data not described in the OpenAPI description found when deserializing. Can be used for serialization as well.
 	additionalData map[string]any
+	// Token de captura da operação para a página hospedada do SDK (curto; só para o KYC), de mesma validade do `uploadToken`. Não serve ao envio pela API.
+	captureToken *string
+	// Página hospedada de captura da liveness passiva, com o `captureToken` no fragmento.
+	captureUrl *string
 	// Fim da sessão de envio (e da validade do token).
 	expiraEm *i336074805fc853987abe6f7fe3ad97a6a6f3077a16391fec744f671a015fbd7e.Time
 	// The id property
@@ -38,6 +42,18 @@ func (m *LivenessPassivaOperationDto) GetAdditionalData() map[string]any {
 	return m.additionalData
 }
 
+// GetCaptureToken gets the captureToken property value. Token de captura da operação para a página hospedada do SDK (curto; só para o KYC), de mesma validade do `uploadToken`. Não serve ao envio pela API.
+// returns a *string when successful
+func (m *LivenessPassivaOperationDto) GetCaptureToken() *string {
+	return m.captureToken
+}
+
+// GetCaptureUrl gets the captureUrl property value. Página hospedada de captura da liveness passiva, com o `captureToken` no fragmento.
+// returns a *string when successful
+func (m *LivenessPassivaOperationDto) GetCaptureUrl() *string {
+	return m.captureUrl
+}
+
 // GetExpiraEm gets the expiraEm property value. Fim da sessão de envio (e da validade do token).
 // returns a *Time when successful
 func (m *LivenessPassivaOperationDto) GetExpiraEm() *i336074805fc853987abe6f7fe3ad97a6a6f3077a16391fec744f671a015fbd7e.Time {
@@ -48,6 +64,26 @@ func (m *LivenessPassivaOperationDto) GetExpiraEm() *i336074805fc853987abe6f7fe3
 // returns a map[string]func(i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.ParseNode) error when successful
 func (m *LivenessPassivaOperationDto) GetFieldDeserializers() map[string]func(i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.ParseNode) error {
 	res := make(map[string]func(i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.ParseNode) error)
+	res["captureToken"] = func(n i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.ParseNode) error {
+		val, err := n.GetStringValue()
+		if err != nil {
+			return err
+		}
+		if val != nil {
+			m.SetCaptureToken(val)
+		}
+		return nil
+	}
+	res["captureUrl"] = func(n i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.ParseNode) error {
+		val, err := n.GetStringValue()
+		if err != nil {
+			return err
+		}
+		if val != nil {
+			m.SetCaptureUrl(val)
+		}
+		return nil
+	}
 	res["expiraEm"] = func(n i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.ParseNode) error {
 		val, err := n.GetTimeValue()
 		if err != nil {
@@ -96,6 +132,18 @@ func (m *LivenessPassivaOperationDto) GetUploadToken() *string {
 // Serialize serializes information the current object
 func (m *LivenessPassivaOperationDto) Serialize(writer i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.SerializationWriter) error {
 	{
+		err := writer.WriteStringValue("captureToken", m.GetCaptureToken())
+		if err != nil {
+			return err
+		}
+	}
+	{
+		err := writer.WriteStringValue("captureUrl", m.GetCaptureUrl())
+		if err != nil {
+			return err
+		}
+	}
+	{
 		err := writer.WriteTimeValue("expiraEm", m.GetExpiraEm())
 		if err != nil {
 			return err
@@ -127,6 +175,16 @@ func (m *LivenessPassivaOperationDto) SetAdditionalData(value map[string]any) {
 	m.additionalData = value
 }
 
+// SetCaptureToken sets the captureToken property value. Token de captura da operação para a página hospedada do SDK (curto; só para o KYC), de mesma validade do `uploadToken`. Não serve ao envio pela API.
+func (m *LivenessPassivaOperationDto) SetCaptureToken(value *string) {
+	m.captureToken = value
+}
+
+// SetCaptureUrl sets the captureUrl property value. Página hospedada de captura da liveness passiva, com o `captureToken` no fragmento.
+func (m *LivenessPassivaOperationDto) SetCaptureUrl(value *string) {
+	m.captureUrl = value
+}
+
 // SetExpiraEm sets the expiraEm property value. Fim da sessão de envio (e da validade do token).
 func (m *LivenessPassivaOperationDto) SetExpiraEm(value *i336074805fc853987abe6f7fe3ad97a6a6f3077a16391fec744f671a015fbd7e.Time) {
 	m.expiraEm = value
@@ -145,9 +203,13 @@ func (m *LivenessPassivaOperationDto) SetUploadToken(value *string) {
 type LivenessPassivaOperationDtoable interface {
 	i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.AdditionalDataHolder
 	i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.Parsable
+	GetCaptureToken() *string
+	GetCaptureUrl() *string
 	GetExpiraEm() *i336074805fc853987abe6f7fe3ad97a6a6f3077a16391fec744f671a015fbd7e.Time
 	GetId() *string
 	GetUploadToken() *string
+	SetCaptureToken(value *string)
+	SetCaptureUrl(value *string)
 	SetExpiraEm(value *i336074805fc853987abe6f7fe3ad97a6a6f3077a16391fec744f671a015fbd7e.Time)
 	SetId(value *string)
 	SetUploadToken(value *string)

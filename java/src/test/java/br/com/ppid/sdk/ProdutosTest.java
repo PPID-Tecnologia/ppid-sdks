@@ -20,6 +20,7 @@ import br.com.ppid.sdk.gerado.models.DossierDtoOutcome;
 import br.com.ppid.sdk.gerado.models.FacematchResultDto;
 import br.com.ppid.sdk.gerado.models.FacematchResultDtoEstado;
 import br.com.ppid.sdk.gerado.models.LivenessPassivaResultadoDtoDesfecho;
+import br.com.ppid.sdk.gerado.models.LivenessPassivaResultadoDtoEstado;
 import br.com.ppid.sdk.gerado.models.LivenessResultDtoEstado;
 import br.com.ppid.sdk.nucleo.PpidError;
 import br.com.ppid.sdk.nucleo.PpidLogger;
@@ -448,6 +449,67 @@ class ProdutosTest {
         }, b -> b.relogio(new RelogioFalso()));
         c.cliente.livenessPassiva().verificar(LivenessPassiva.VerificarParams.builder().imagem(IMAGEM).build());
         assertEquals(2, c.srv.doCaminho("POST", "/v1/liveness-passiva/lvp_x/imagem").size());
+    }
+
+    // ---- liveness passiva pela página hospedada (abrirCaptura) ----
+
+    private static final String CAPTURA_PASSIVA = "{\"id\":\"lvp_x\",\"uploadToken\":\"upl-segredo\",\"captureToken\":\"cap-segredo\","
+            + "\"captureUrl\":\"https://acme.ppid.app.br/onboarding/liveness-passiva#t=cap-segredo\",\"expiraEm\":\"" + AGORA + "\"}";
+
+    @Test
+    void abrirCaptura_devolve_so_id_captureUrl_e_expiraEm_e_manda_returnUrl_e_estiloId_no_corpo() {
+        Cenario c = montar((ch, n) -> json(201, CAPTURA_PASSIVA));
+        LivenessPassiva.CapturaLivenessPassiva aberta = c.cliente.livenessPassiva().abrirCaptura(LivenessPassiva.AbrirCapturaParams.builder()
+                .returnUrl("https://cliente.exemplo/volta").estiloId("est_x").cenarioSandbox("aprovada").build());
+        List<String> componentes = Arrays.stream(LivenessPassiva.CapturaLivenessPassiva.class.getRecordComponents())
+                .map(rc -> rc.getName()).sorted().toList();
+        assertEquals(List.of("captureUrl", "expiraEm", "id"), componentes);
+        assertEquals("lvp_x", aberta.id());
+        assertEquals("https://acme.ppid.app.br/onboarding/liveness-passiva#t=cap-segredo", aberta.captureUrl());
+        assertEquals(Instant.parse(AGORA), aberta.expiraEm().toInstant());
+        assertFalse(aberta.toString().contains("upl-segredo"));
+        Chamada pedido = c.srv.doCaminho("POST", "/v1/liveness-passiva").get(0);
+        assertEquals(JsonParser.parseString("{\"returnUrl\":\"https://cliente.exemplo/volta\",\"estiloId\":\"est_x\"}"), corpo(pedido));
+        assertNotNull(pedido.cabecalho("Idempotency-Key"));
+        assertFalse(pedido.cabecalho("Idempotency-Key").isBlank());
+        assertEquals("aprovada", pedido.cabecalho("X-Sandbox-Scenario"));
+    }
+
+    @Test
+    void abrirCaptura_sem_parametros_manda_corpo_vazio() {
+        Cenario c = montar((ch, n) -> json(201, CAPTURA_PASSIVA));
+        c.cliente.livenessPassiva().abrirCaptura();
+        assertEquals(new JsonObject(), corpo(c.srv.doCaminho("POST", "/v1/liveness-passiva").get(0)));
+    }
+
+    @Test
+    void abrirCaptura_o_prazo_padrao_da_espera_e_expiraEm_mais_30_s() {
+        RelogioFalso relogio = new RelogioFalso();
+        Cenario c = montar((ch, n) -> ch.metodo().equals("POST")
+                ? json(201, "{\"id\":\"lvp_x\",\"uploadToken\":\"u\",\"captureToken\":\"c\",\"captureUrl\":\"https://c/#t=c\",\"expiraEm\":\""
+                        + Instant.ofEpochMilli(relogio.agora() + 300_000) + "\"}")
+                : json(200, passiva("aguardando_envio", null)), b -> b.relogio(relogio));
+        c.cliente.livenessPassiva().abrirCaptura();
+        assertThrows(PpidTempoEsgotado.class, () -> c.cliente.livenessPassiva().aguardar("lvp_x"));
+        assertEquals(330_000L, soma(relogio));
+    }
+
+    @Test
+    void abrirCaptura_operacao_que_este_cliente_nao_abriu_continua_com_60_s_de_prazo_padrao() {
+        RelogioFalso relogio = new RelogioFalso();
+        Cenario c = montar((ch, n) -> json(200, passiva("aguardando_envio", null)), b -> b.relogio(relogio));
+        assertThrows(PpidTempoEsgotado.class, () -> c.cliente.livenessPassiva().aguardar("lvp_outra"));
+        assertEquals(60_000L, soma(relogio));
+    }
+
+    @Test
+    void abrirCaptura_logo_depois_de_abrir_obter_repete_o_404_de_propagacao() {
+        RelogioFalso relogio = new RelogioFalso();
+        Cenario c = montar((ch, n) -> ch.metodo().equals("POST") ? json(201, CAPTURA_PASSIVA)
+                : n < 1 ? problema(404, NAO_ENCONTRADA) : json(200, passiva("aguardando_envio", null)), b -> b.relogio(relogio));
+        LivenessPassiva.CapturaLivenessPassiva aberta = c.cliente.livenessPassiva().abrirCaptura();
+        assertEquals(LivenessPassivaResultadoDtoEstado.Aguardando_envio, c.cliente.livenessPassiva().obter(aberta.id()).getEstado());
+        assertEquals(2, c.srv.doCaminho("GET", "/v1/liveness-passiva/lvp_x").size());
     }
 
     // ---- liveness ativa ----

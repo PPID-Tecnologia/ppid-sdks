@@ -186,6 +186,20 @@ class SandboxE2E {
     }
 
     @Test
+    void E7_liveness_passiva_abre_captura() {
+        LivenessPassiva.CapturaLivenessPassiva aberta = cliente.livenessPassiva().abrirCaptura(
+                LivenessPassiva.AbrirCapturaParams.builder().cenarioSandbox("aprovada").build());
+        assertNotNull(aberta.id());
+        assertNotNull(aberta.expiraEm());
+        // Sem imprimir a URL: o token de captura está no fragmento.
+        assertTrue(aberta.captureUrl().startsWith("https://"), "captureUrl deve ser https");
+        assertTrue(aberta.captureUrl().contains("#t="), "captureUrl deve trazer o token no fragmento");
+        LivenessPassivaResultadoDto lida = cliente.livenessPassiva().obter(aberta.id());
+        // Ninguém capturou ainda: a operação espera o envio da página.
+        assertEquals(LivenessPassivaResultadoDtoEstado.Aguardando_envio, lida.getEstado());
+    }
+
+    @Test
     void E6_idempotencia() {
         String chaveIdempotencia = UUID.randomUUID().toString();
         DossierDto a = cliente.dossies().criar(criar().chaveIdempotencia(chaveIdempotencia).build());

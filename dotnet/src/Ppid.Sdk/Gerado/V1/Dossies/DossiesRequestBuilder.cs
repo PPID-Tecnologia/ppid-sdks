@@ -35,7 +35,7 @@ namespace Ppid.Sdk.Gerado.V1.Dossies
         /// </summary>
         /// <param name="pathParameters">Path parameters for the request</param>
         /// <param name="requestAdapter">The request adapter to use to execute the requests.</param>
-        public DossiesRequestBuilder(Dictionary<string, object> pathParameters, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/v1/dossies{?cursor*,idempotencyKey*,limit*}", pathParameters)
+        public DossiesRequestBuilder(Dictionary<string, object> pathParameters, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/v1/dossies{?cursor*,documento*,idempotencyKey*,limit*}", pathParameters)
         {
         }
         /// <summary>
@@ -43,7 +43,7 @@ namespace Ppid.Sdk.Gerado.V1.Dossies
         /// </summary>
         /// <param name="rawUrl">The raw URL to use for the request builder.</param>
         /// <param name="requestAdapter">The request adapter to use to execute the requests.</param>
-        public DossiesRequestBuilder(string rawUrl, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/v1/dossies{?cursor*,idempotencyKey*,limit*}", rawUrl)
+        public DossiesRequestBuilder(string rawUrl, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/v1/dossies{?cursor*,documento*,idempotencyKey*,limit*}", rawUrl)
         {
         }
         /// <summary>
@@ -177,6 +177,16 @@ namespace Ppid.Sdk.Gerado.V1.Dossies
 #else
             [QueryParameter("cursor")]
             public string Cursor { get; set; }
+#endif
+            /// <summary>CPF (11 dígitos) ou CNPJ (14 posições) informado como entrada do dossiê (`cpf` ou `cnpj`), com ou sem pontuação; exige dígitos verificadores válidos. Só filtra: a resposta nunca traz o documento. Dossiê com o conteúdo já descartado (retenção) não aparece por este filtro. Não combina com `idempotencyKey`.</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+            [QueryParameter("documento")]
+            public string? Documento { get; set; }
+#nullable restore
+#else
+            [QueryParameter("documento")]
+            public string Documento { get; set; }
 #endif
             /// <summary>Chave de idempotência do envio, do próprio ator (não combina com `limit` nem `cursor`).</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER

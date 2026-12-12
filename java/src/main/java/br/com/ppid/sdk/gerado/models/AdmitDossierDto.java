@@ -14,6 +14,10 @@ public class AdmitDossierDto implements AdditionalDataHolder, Parsable {
      */
     private Map<String, Object> additionalData;
     /**
+     * Preo confirmado; diferente do vigente  409 PRICE_CHANGED (nada cobrado).
+     */
+    private DossierPriceDto expectedPrice;
+    /**
      * Entradas declaradas pelo manifesto do produto (GET /v1/products): nome  texto, inteiro ou booleano; entrada `multiple`  lista de textos (sem repetio, cada um entre as `options` quando h); entrada `range`  intervalo `{from, to}` (ao menos um, `from  to`). Entradas de configurao (`config`) so opcionais.
      */
     private AdmitDossierDtoInputs inputs;
@@ -53,12 +57,21 @@ public class AdmitDossierDto implements AdditionalDataHolder, Parsable {
         return this.additionalData;
     }
     /**
+     * Gets the expectedPrice property value. Preo confirmado; diferente do vigente  409 PRICE_CHANGED (nada cobrado).
+     * @return a {@link DossierPriceDto}
+     */
+    @jakarta.annotation.Nullable
+    public DossierPriceDto getExpectedPrice() {
+        return this.expectedPrice;
+    }
+    /**
      * The deserialization information for the current model
      * @return a {@link Map<String, java.util.function.Consumer<ParseNode>>}
      */
     @jakarta.annotation.Nonnull
     public Map<String, java.util.function.Consumer<ParseNode>> getFieldDeserializers() {
-        final HashMap<String, java.util.function.Consumer<ParseNode>> deserializerMap = new HashMap<String, java.util.function.Consumer<ParseNode>>(3);
+        final HashMap<String, java.util.function.Consumer<ParseNode>> deserializerMap = new HashMap<String, java.util.function.Consumer<ParseNode>>(4);
+        deserializerMap.put("expectedPrice", (n) -> { this.setExpectedPrice(n.getObjectValue(DossierPriceDto::createFromDiscriminatorValue)); });
         deserializerMap.put("inputs", (n) -> { this.setInputs(n.getObjectValue(AdmitDossierDtoInputs::createFromDiscriminatorValue)); });
         deserializerMap.put("productId", (n) -> { this.setProductId(n.getStringValue()); });
         deserializerMap.put("purpose", (n) -> { this.setPurpose(n.getEnumValue(AdmitDossierDtoPurpose::forValue)); });
@@ -97,6 +110,7 @@ public class AdmitDossierDto implements AdditionalDataHolder, Parsable {
      */
     public void serialize(@jakarta.annotation.Nonnull final SerializationWriter writer) {
         Objects.requireNonNull(writer);
+        writer.writeObjectValue("expectedPrice", this.getExpectedPrice());
         writer.writeObjectValue("inputs", this.getInputs());
         writer.writeStringValue("productId", this.getProductId());
         writer.writeEnumValue("purpose", this.getPurpose());
@@ -108,6 +122,13 @@ public class AdmitDossierDto implements AdditionalDataHolder, Parsable {
      */
     public void setAdditionalData(@jakarta.annotation.Nullable final Map<String, Object> value) {
         this.additionalData = value;
+    }
+    /**
+     * Sets the expectedPrice property value. Preo confirmado; diferente do vigente  409 PRICE_CHANGED (nada cobrado).
+     * @param value Value to set for the expectedPrice property.
+     */
+    public void setExpectedPrice(@jakarta.annotation.Nullable final DossierPriceDto value) {
+        this.expectedPrice = value;
     }
     /**
      * Sets the inputs property value. Entradas declaradas pelo manifesto do produto (GET /v1/products): nome  texto, inteiro ou booleano; entrada `multiple`  lista de textos (sem repetio, cada um entre as `options` quando h); entrada `range`  intervalo `{from, to}` (ao menos um, `from  to`). Entradas de configurao (`config`) so opcionais.

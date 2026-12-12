@@ -35,7 +35,7 @@ namespace Ppid.Sdk.Gerado.V1.Kyc.Processos
         /// </summary>
         /// <param name="pathParameters">Path parameters for the request</param>
         /// <param name="requestAdapter">The request adapter to use to execute the requests.</param>
-        public ProcessosRequestBuilder(Dictionary<string, object> pathParameters, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/v1/kyc/processos{?cursor*,estado*,limit*}", pathParameters)
+        public ProcessosRequestBuilder(Dictionary<string, object> pathParameters, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/v1/kyc/processos{?cpf*,cursor*,estado*,limit*}", pathParameters)
         {
         }
         /// <summary>
@@ -43,7 +43,7 @@ namespace Ppid.Sdk.Gerado.V1.Kyc.Processos
         /// </summary>
         /// <param name="rawUrl">The raw URL to use for the request builder.</param>
         /// <param name="requestAdapter">The request adapter to use to execute the requests.</param>
-        public ProcessosRequestBuilder(string rawUrl, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/v1/kyc/processos{?cursor*,estado*,limit*}", rawUrl)
+        public ProcessosRequestBuilder(string rawUrl, IRequestAdapter requestAdapter) : base(requestAdapter, "{+baseurl}/v1/kyc/processos{?cpf*,cursor*,estado*,limit*}", rawUrl)
         {
         }
         /// <summary>
@@ -170,6 +170,16 @@ namespace Ppid.Sdk.Gerado.V1.Kyc.Processos
         [global::System.CodeDom.Compiler.GeneratedCode("Kiota", "1.0.0")]
         public partial class ProcessosRequestBuilderGetQueryParameters 
         {
+            /// <summary>CPF da pessoa de alguma posição (igualdade), com ou sem pontuação (`123.456.789-09` ou `12345678909`); exige dígitos verificadores válidos. Casa pelo digest gravado na posição; só filtra, a resposta nunca traz o CPF. Processo concluído já teve o digest descartado e não aparece por este filtro.</summary>
+#if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
+#nullable enable
+            [QueryParameter("cpf")]
+            public string? Cpf { get; set; }
+#nullable restore
+#else
+            [QueryParameter("cpf")]
+            public string Cpf { get; set; }
+#endif
             /// <summary>`nextCursor` da página anterior.</summary>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable

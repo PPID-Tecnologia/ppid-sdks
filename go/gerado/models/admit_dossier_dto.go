@@ -10,6 +10,8 @@ import (
 type AdmitDossierDto struct {
 	// Stores additional data not described in the OpenAPI description found when deserializing. Can be used for serialization as well.
 	additionalData map[string]any
+	// Preço confirmado; diferente do vigente ⇒ 409 PRICE_CHANGED (nada cobrado).
+	expectedPrice DossierPriceDtoable
 	// Entradas declaradas pelo manifesto do produto (GET /v1/products): nome → texto, inteiro ou booleano; entrada `multiple` ⇒ lista de textos (sem repetição, cada um entre as `options` quando há); entrada `range` ⇒ intervalo `{from, to}` (ao menos um, `from ≤ to`). Entradas de configuração (`config`) são opcionais.
 	inputs AdmitDossierDto_inputsable
 	// Produto habilitado (GET /v1/products).
@@ -38,10 +40,26 @@ func (m *AdmitDossierDto) GetAdditionalData() map[string]any {
 	return m.additionalData
 }
 
+// GetExpectedPrice gets the expectedPrice property value. Preço confirmado; diferente do vigente ⇒ 409 PRICE_CHANGED (nada cobrado).
+// returns a DossierPriceDtoable when successful
+func (m *AdmitDossierDto) GetExpectedPrice() DossierPriceDtoable {
+	return m.expectedPrice
+}
+
 // GetFieldDeserializers the deserialization information for the current model
 // returns a map[string]func(i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.ParseNode) error when successful
 func (m *AdmitDossierDto) GetFieldDeserializers() map[string]func(i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.ParseNode) error {
 	res := make(map[string]func(i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.ParseNode) error)
+	res["expectedPrice"] = func(n i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.ParseNode) error {
+		val, err := n.GetObjectValue(CreateDossierPriceDtoFromDiscriminatorValue)
+		if err != nil {
+			return err
+		}
+		if val != nil {
+			m.SetExpectedPrice(val.(DossierPriceDtoable))
+		}
+		return nil
+	}
 	res["inputs"] = func(n i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.ParseNode) error {
 		val, err := n.GetObjectValue(CreateAdmitDossierDto_inputsFromDiscriminatorValue)
 		if err != nil {
@@ -97,6 +115,12 @@ func (m *AdmitDossierDto) GetPurpose() *AdmitDossierDto_purpose {
 // Serialize serializes information the current object
 func (m *AdmitDossierDto) Serialize(writer i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.SerializationWriter) error {
 	{
+		err := writer.WriteObjectValue("expectedPrice", m.GetExpectedPrice())
+		if err != nil {
+			return err
+		}
+	}
+	{
 		err := writer.WriteObjectValue("inputs", m.GetInputs())
 		if err != nil {
 			return err
@@ -129,6 +153,11 @@ func (m *AdmitDossierDto) SetAdditionalData(value map[string]any) {
 	m.additionalData = value
 }
 
+// SetExpectedPrice sets the expectedPrice property value. Preço confirmado; diferente do vigente ⇒ 409 PRICE_CHANGED (nada cobrado).
+func (m *AdmitDossierDto) SetExpectedPrice(value DossierPriceDtoable) {
+	m.expectedPrice = value
+}
+
 // SetInputs sets the inputs property value. Entradas declaradas pelo manifesto do produto (GET /v1/products): nome → texto, inteiro ou booleano; entrada `multiple` ⇒ lista de textos (sem repetição, cada um entre as `options` quando há); entrada `range` ⇒ intervalo `{from, to}` (ao menos um, `from ≤ to`). Entradas de configuração (`config`) são opcionais.
 func (m *AdmitDossierDto) SetInputs(value AdmitDossierDto_inputsable) {
 	m.inputs = value
@@ -148,9 +177,11 @@ func (m *AdmitDossierDto) SetPurpose(value *AdmitDossierDto_purpose) {
 type AdmitDossierDtoable interface {
 	i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.AdditionalDataHolder
 	i878a80d2330e89d26896388a3f487eef27b0a0e6c010c493bf80be1452208f91.Parsable
+	GetExpectedPrice() DossierPriceDtoable
 	GetInputs() AdmitDossierDto_inputsable
 	GetProductId() *string
 	GetPurpose() *AdmitDossierDto_purpose
+	SetExpectedPrice(value DossierPriceDtoable)
 	SetInputs(value AdmitDossierDto_inputsable)
 	SetProductId(value *string)
 	SetPurpose(value *AdmitDossierDto_purpose)

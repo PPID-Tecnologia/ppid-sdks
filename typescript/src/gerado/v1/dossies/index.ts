@@ -65,6 +65,10 @@ export interface DossiesRequestBuilderGetQueryParameters {
      */
     cursor?: string;
     /**
+     * CPF (11 dígitos) ou CNPJ (14 posições) informado como entrada do dossiê (`cpf` ou `cnpj`), com ou sem pontuação; exige dígitos verificadores válidos. Só filtra: a resposta nunca traz o documento. Dossiê com o conteúdo já descartado (retenção) não aparece por este filtro. Não combina com `idempotencyKey`.
+     */
+    documento?: string;
+    /**
      * Chave de idempotência do envio, do próprio ator (não combina com `limit` nem `cursor`).
      */
     idempotencyKey?: string;
@@ -76,7 +80,7 @@ export interface DossiesRequestBuilderGetQueryParameters {
 /**
  * Uri template for the request builder.
  */
-export const DossiesRequestBuilderUriTemplate = "{+baseurl}/v1/dossies{?cursor*,idempotencyKey*,limit*}";
+export const DossiesRequestBuilderUriTemplate = "{+baseurl}/v1/dossies{?cursor*,documento*,idempotencyKey*,limit*}";
 /**
  * Metadata for all the navigation properties in the request builder.
  */

@@ -571,6 +571,97 @@ public sealed class ProdutosTests : IAsyncLifetime
         Assert.Equal(60_000, c.Relogio.Esperas.Sum());
     }
 
+    // ---- liveness passiva pela página hospedada (AbrirCapturaAsync) ----
+
+    private static string CapturaPassiva(string expira = "2026-12-02T12:10:00Z") =>
+        "{\"id\":\"lvp_x\",\"uploadToken\":\"UPLOAD-TOKEN-SECRETO\",\"captureToken\":\"CAPTURE-TOKEN-SECRETO\"," +
+        $"\"captureUrl\":\"https://acme.ppid.app.br/onboarding/liveness-passiva#t=CAPTURE-TOKEN-SECRETO\",\"expiraEm\":\"{expira}\"}}";
+
+    [Fact]
+    public async Task Liveness_passiva_abrir_captura_devolve_so_id_capture_url_e_expira_em_e_manda_return_url_e_estilo()
+    {
+        var c = Montar((q, n) => Json(201, CapturaPassiva()));
+
+        var aberta = await c.Cliente.LivenessPassiva.AbrirCapturaAsync(new AbrirCapturaLivenessPassivaParametros
+        {
+            ReturnUrl = "https://cliente.exemplo/volta",
+            EstiloId = "est_x",
+            CenarioSandbox = "aprovada",
+        });
+
+        Assert.Equal("lvp_x", aberta.Id);
+        Assert.Equal("https://acme.ppid.app.br/onboarding/liveness-passiva#t=CAPTURE-TOKEN-SECRETO", aberta.CaptureUrl);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-02T12:10:00Z"), aberta.ExpiraEm);
+        var propriedades = typeof(CapturaLivenessPassiva).GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(p => p.Name).Order();
+        Assert.Equal(new[] { "CaptureUrl", "ExpiraEm", "Id" }, propriedades);
+        var campos = typeof(CapturaLivenessPassiva).GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+        Assert.DoesNotContain(campos, f => f.Name.Contains("token", StringComparison.OrdinalIgnoreCase));
+        var serializado = JsonSerializer.Serialize(aberta) + aberta + c.Tudo();
+        Assert.DoesNotContain("UPLOAD-TOKEN-SECRETO", serializado);
+        Assert.DoesNotContain("uploadToken", serializado, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("captureToken", serializado, StringComparison.OrdinalIgnoreCase);
+        var chamada = Assert.Single(c.Do("POST", "/v1/liveness-passiva"));
+        Assert.True(Guid.TryParse(chamada.Cabecalho("Idempotency-Key"), out _));
+        Assert.Equal("aprovada", chamada.Cabecalho("X-Sandbox-Scenario"));
+        using var corpo = JsonDocument.Parse(chamada.Corpo);
+        Assert.Equal(2, corpo.RootElement.EnumerateObject().Count());
+        Assert.Equal("https://cliente.exemplo/volta", corpo.RootElement.GetProperty("returnUrl").GetString());
+        Assert.Equal("est_x", corpo.RootElement.GetProperty("estiloId").GetString());
+    }
+
+    [Fact]
+    public async Task Liveness_passiva_abrir_captura_sem_parametros_manda_corpo_vazio()
+    {
+        var c = Montar((q, n) => Json(201, CapturaPassiva()));
+
+        await c.Cliente.LivenessPassiva.AbrirCapturaAsync();
+
+        using var corpo = JsonDocument.Parse(Assert.Single(c.Do("POST", "/v1/liveness-passiva")).Corpo);
+        Assert.Equal(JsonValueKind.Object, corpo.RootElement.ValueKind);
+        Assert.Empty(corpo.RootElement.EnumerateObject());
+    }
+
+    [Fact]
+    public async Task Liveness_passiva_prazo_padrao_de_captura_aberta_e_expira_em_mais_30_segundos()
+    {
+        var expira = DateTimeOffset.Parse("2026-12-02T12:00:00Z").AddMilliseconds(300_000).ToString("O");
+        var c = Montar((q, n) => q.Metodo == "POST"
+            ? Json(201, CapturaPassiva(expira))
+            : Json(200, Estado("lvp_x", "aguardando_envio")));
+        await c.Cliente.LivenessPassiva.AbrirCapturaAsync();
+        c.Relogio.Esperas.Clear();
+
+        var erro = await Assert.ThrowsAsync<PpidTempoEsgotado>(() => c.Cliente.LivenessPassiva.AguardarAsync("lvp_x"));
+
+        Assert.Equal("lvp_x", erro.OperacaoId);
+        Assert.Equal(330_000, c.Relogio.Esperas.Sum());
+    }
+
+    [Fact]
+    public async Task Liveness_passiva_operacao_nao_aberta_por_este_cliente_continua_com_60_segundos()
+    {
+        var c = Montar((q, n) => Json(200, Estado("lvp_outra", "aguardando_envio")));
+
+        var erro = await Assert.ThrowsAsync<PpidTempoEsgotado>(() => c.Cliente.LivenessPassiva.AguardarAsync("lvp_outra"));
+
+        Assert.Equal("lvp_outra", erro.OperacaoId);
+        Assert.Equal(60_000, c.Relogio.Esperas.Sum());
+    }
+
+    [Fact]
+    public async Task Liveness_passiva_obter_logo_depois_de_abrir_a_captura_repete_o_404()
+    {
+        var c = Montar((q, n) => q.Metodo == "POST" ? Json(201, CapturaPassiva())
+            : n < 1 ? Problema(404, NaoEncontrada) : Json(200, Estado("lvp_x", "aguardando_envio")));
+
+        var aberta = await c.Cliente.LivenessPassiva.AbrirCapturaAsync();
+        var r = await c.Cliente.LivenessPassiva.ObterAsync(aberta.Id);
+
+        Assert.Equal(LivenessPassivaResultadoDto_estado.Aguardando_envio, r.Estado);
+        Assert.Equal(2, c.Do("GET", "/v1/liveness-passiva/lvp_x").Count);
+        Assert.Equal(new long[] { 250 }, c.Relogio.Esperas.ToArray());
+    }
+
     // ---- C15: liveness ativa ----
 
     private static string Sessao(string id = "lvs_1", string expira = "2026-12-02T12:10:00Z") =>

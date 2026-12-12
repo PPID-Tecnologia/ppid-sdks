@@ -93,6 +93,17 @@ describe('e2e sandbox', () => {
     expect(['aprovada', 'reprovada', 'inconclusiva', 'expirada', 'cancelada', 'falha_tecnica']).not.toContain(lida.estado);
   });
 
+  it('E7_liveness_passiva_abre_captura', async () => {
+    const aberta = await cliente.livenessPassiva.abrirCaptura({ cenarioSandbox: 'aprovada' });
+    expect(Object.keys(aberta).sort()).toEqual(['captureUrl', 'expiraEm', 'id']);
+    // Sem imprimir a URL: o token de captura está no fragmento.
+    expect(aberta.captureUrl.startsWith('https://')).toBe(true);
+    expect(aberta.captureUrl.includes('#t=')).toBe(true);
+    const lida = await cliente.livenessPassiva.obter(aberta.id);
+    // Ninguém capturou ainda: a operação espera o envio da página.
+    expect(lida.estado).toBe('aguardando_envio');
+  });
+
   it('E6_idempotencia', async () => {
     const chaveIdempotencia = crypto.randomUUID();
     const a = await cliente.dossies.criar({ produtoId, entradas, chaveIdempotencia, cenarioSandbox: 'completo' });

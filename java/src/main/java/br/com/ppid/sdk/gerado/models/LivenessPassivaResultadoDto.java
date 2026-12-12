@@ -34,7 +34,7 @@ public class LivenessPassivaResultadoDto implements AdditionalDataHolder, Parsab
      */
     private String id;
     /**
-     * Nota da anlise (texto decimal de 4 casas, 01); s em `aprovada` e `reprovada`.
+     * Nota da anlise (texto decimal de 4 casas, 01); presente quando o fornecedor avaliou a captura; pode ser nula em `reprovada`.
      */
     private String nota;
     /**
@@ -117,7 +117,7 @@ public class LivenessPassivaResultadoDto implements AdditionalDataHolder, Parsab
         return this.id;
     }
     /**
-     * Gets the nota property value. Nota da anlise (texto decimal de 4 casas, 01); s em `aprovada` e `reprovada`.
+     * Gets the nota property value. Nota da anlise (texto decimal de 4 casas, 01); presente quando o fornecedor avaliou a captura; pode ser nula em `reprovada`.
      * @return a {@link String}
      */
     @jakarta.annotation.Nullable
@@ -181,7 +181,7 @@ public class LivenessPassivaResultadoDto implements AdditionalDataHolder, Parsab
         this.id = value;
     }
     /**
-     * Sets the nota property value. Nota da anlise (texto decimal de 4 casas, 01); s em `aprovada` e `reprovada`.
+     * Sets the nota property value. Nota da anlise (texto decimal de 4 casas, 01); presente quando o fornecedor avaliou a captura; pode ser nula em `reprovada`.
      * @param value Value to set for the nota property.
      */
     public void setNota(@jakarta.annotation.Nullable final String value) {

@@ -10,7 +10,7 @@ import (
 type CasoVerificacaoResultadoDto struct {
 	// Stores additional data not described in the OpenAPI description found when deserializing. Can be used for serialization as well.
 	additionalData map[string]any
-	// Código da própria verificação: o motivo do resultado da Liveness (ex.: `ataque_spoof`) ou do preparo do documento (ex.: `resolucao`); `null` nas demais.
+	// Código da própria verificação; `null` nas demais. Liveness: o motivo do resultado — na reprovação, `ataque_spoof`, `identidade_divergente`, `luz_reprovada`, `luz_parcial`, `tentativas_esgotadas` ou, na Liveness passiva, `fornecedor_reprovou` (o fornecedor da análise reprovou; conclusivo como os demais); no sandbox, sem métricas, também vem a causa da reprovação. Documento: o motivo do preparo (ex.: `resolucao`).
 	causa *string
 	// Desfecho categórico da verificação (documento, Liveness, FaceMatch, consulta à base governamental ou `confere|diverge|nao_conferido` dos dados informados).
 	desfecho *CasoVerificacaoResultadoDto_desfecho
@@ -43,7 +43,7 @@ func (m *CasoVerificacaoResultadoDto) GetAdditionalData() map[string]any {
 	return m.additionalData
 }
 
-// GetCausa gets the causa property value. Código da própria verificação: o motivo do resultado da Liveness (ex.: `ataque_spoof`) ou do preparo do documento (ex.: `resolucao`); `null` nas demais.
+// GetCausa gets the causa property value. Código da própria verificação; `null` nas demais. Liveness: o motivo do resultado — na reprovação, `ataque_spoof`, `identidade_divergente`, `luz_reprovada`, `luz_parcial`, `tentativas_esgotadas` ou, na Liveness passiva, `fornecedor_reprovou` (o fornecedor da análise reprovou; conclusivo como os demais); no sandbox, sem métricas, também vem a causa da reprovação. Documento: o motivo do preparo (ex.: `resolucao`).
 // returns a *string when successful
 func (m *CasoVerificacaoResultadoDto) GetCausa() *string {
 	return m.causa
@@ -213,7 +213,7 @@ func (m *CasoVerificacaoResultadoDto) SetAdditionalData(value map[string]any) {
 	m.additionalData = value
 }
 
-// SetCausa sets the causa property value. Código da própria verificação: o motivo do resultado da Liveness (ex.: `ataque_spoof`) ou do preparo do documento (ex.: `resolucao`); `null` nas demais.
+// SetCausa sets the causa property value. Código da própria verificação; `null` nas demais. Liveness: o motivo do resultado — na reprovação, `ataque_spoof`, `identidade_divergente`, `luz_reprovada`, `luz_parcial`, `tentativas_esgotadas` ou, na Liveness passiva, `fornecedor_reprovou` (o fornecedor da análise reprovou; conclusivo como os demais); no sandbox, sem métricas, também vem a causa da reprovação. Documento: o motivo do preparo (ex.: `resolucao`).
 func (m *CasoVerificacaoResultadoDto) SetCausa(value *string) {
 	m.causa = value
 }

@@ -365,6 +365,71 @@ describe('liveness ativa', () => {
   });
 });
 
+describe('liveness passiva pela página hospedada (abrirCaptura)', () => {
+  const resultadoPassiva = (estado: string) => ({ id: 'lvp_x', estado, desfecho: estado === 'concluida' ? 'aprovada' : null, nota: null, criadoEm: AGORA, concluidoEm: null });
+
+  it('devolve só id, captureUrl e expiraEm e manda returnUrl e estiloId no corpo', async () => {
+    const { srv, cliente } = await montar((_c, res) =>
+      responder(res, 201, {
+        id: 'lvp_x',
+        uploadToken: 'upl-segredo',
+        captureToken: 'cap-segredo',
+        captureUrl: 'https://acme.ppid.app.br/onboarding/liveness-passiva#t=cap-segredo',
+        expiraEm: AGORA,
+      }),
+    );
+    const aberta = await cliente.livenessPassiva.abrirCaptura({ returnUrl: 'https://cliente.exemplo/volta', estiloId: 'est_x', cenarioSandbox: 'aprovada' });
+    expect(Object.keys(aberta).sort()).toEqual(['captureUrl', 'expiraEm', 'id']);
+    expect(aberta.id).toBe('lvp_x');
+    expect(aberta.captureUrl).toBe('https://acme.ppid.app.br/onboarding/liveness-passiva#t=cap-segredo');
+    expect(aberta.expiraEm.toISOString()).toBe(AGORA);
+    expect(JSON.stringify(aberta)).not.toContain('upl-segredo');
+    const [pedido] = srv.doCaminho('POST', '/v1/liveness-passiva');
+    expect(JSON.parse(pedido!.corpo)).toEqual({ returnUrl: 'https://cliente.exemplo/volta', estiloId: 'est_x' });
+    expect(pedido!.cabecalhos['idempotency-key']).toBeTruthy();
+    expect(pedido!.cabecalhos['x-sandbox-scenario']).toBe('aprovada');
+  });
+
+  it('sem parâmetros, o corpo é vazio', async () => {
+    const { srv, cliente } = await montar((_c, res) => responder(res, 201, { id: 'lvp_x', uploadToken: 'u', captureToken: 'c', captureUrl: 'https://c/#t=c', expiraEm: AGORA }));
+    await cliente.livenessPassiva.abrirCaptura();
+    expect(JSON.parse(srv.doCaminho('POST', '/v1/liveness-passiva')[0]!.corpo)).toEqual({});
+  });
+
+  it('o prazo padrão da espera de uma captura aberta é expiraEm + 30 s', async () => {
+    const relogio = new RelogioFalso();
+    const { cliente } = await montar(
+      (c, res) =>
+        c.metodo === 'POST'
+          ? responder(res, 201, { id: 'lvp_x', uploadToken: 'u', captureToken: 'c', captureUrl: 'https://c/#t=c', expiraEm: new Date(relogio.agora() + 300_000).toISOString() })
+          : responder(res, 200, resultadoPassiva('aguardando_envio')),
+      { relogio },
+    );
+    await cliente.livenessPassiva.abrirCaptura();
+    const erro = await cliente.livenessPassiva.aguardar('lvp_x').catch((e: unknown) => e);
+    expect(erro).toBeInstanceOf(PpidTempoEsgotado);
+    expect(relogio.esperas.reduce((a, b) => a + b, 0)).toBe(330_000);
+  });
+
+  it('operação que este cliente não abriu continua com 60 s de prazo padrão', async () => {
+    const relogio = new RelogioFalso();
+    const { cliente } = await montar((_c, res) => responder(res, 200, resultadoPassiva('aguardando_envio')), { relogio });
+    const erro = await cliente.livenessPassiva.aguardar('lvp_outra').catch((e: unknown) => e);
+    expect(erro).toBeInstanceOf(PpidTempoEsgotado);
+    expect(relogio.esperas.reduce((a, b) => a + b, 0)).toBe(60_000);
+  });
+
+  it('logo depois de abrir, obter repete o 404 de propagação', async () => {
+    const relogio = new RelogioFalso();
+    const { cliente } = await montar((c, res, n) => {
+      if (c.metodo === 'POST') return responder(res, 201, { id: 'lvp_x', uploadToken: 'u', captureToken: 'c', captureUrl: 'https://c/#t=c', expiraEm: AGORA });
+      return n < 1 ? problema(res, 404, { code: 'RESOURCE_NOT_FOUND', retryable: false }) : responder(res, 200, resultadoPassiva('aguardando_envio'));
+    }, { relogio });
+    const aberta = await cliente.livenessPassiva.abrirCaptura();
+    expect((await cliente.livenessPassiva.obter(aberta.id)).estado).toBe('aguardando_envio');
+  });
+});
+
 describe('propagação ao KYC (operação admitida no Core, ainda não no KYC)', () => {
   const NAO_PRONTA = { code: 'OPERATION_NOT_READY', retryable: true };
   const NAO_ENCONTRADA = { code: 'RESOURCE_NOT_FOUND', retryable: false };

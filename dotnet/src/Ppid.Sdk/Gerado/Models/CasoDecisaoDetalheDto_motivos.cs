@@ -20,6 +20,14 @@ namespace Ppid.Sdk.Gerado.Models
         #pragma warning disable CS1591
         Validacao_biometrica_abaixo_do_limiar,
         #pragma warning restore CS1591
+        [EnumMember(Value = "validacao_biometrica_face_restrita")]
+        #pragma warning disable CS1591
+        Validacao_biometrica_face_restrita,
+        #pragma warning restore CS1591
+        [EnumMember(Value = "validacao_biometrica_certificacao_negativa")]
+        #pragma warning disable CS1591
+        Validacao_biometrica_certificacao_negativa,
+        #pragma warning restore CS1591
         [EnumMember(Value = "coleta_nao_concluida")]
         #pragma warning disable CS1591
         Coleta_nao_concluida,
@@ -91,6 +99,14 @@ namespace Ppid.Sdk.Gerado.Models
         [EnumMember(Value = "validacao_biometrica_divergencia_dados")]
         #pragma warning disable CS1591
         Validacao_biometrica_divergencia_dados,
+        #pragma warning restore CS1591
+        [EnumMember(Value = "validacao_biometrica_base_conflitante")]
+        #pragma warning disable CS1591
+        Validacao_biometrica_base_conflitante,
+        #pragma warning restore CS1591
+        [EnumMember(Value = "validacao_biometrica_imagem_recusada")]
+        #pragma warning disable CS1591
+        Validacao_biometrica_imagem_recusada,
         #pragma warning restore CS1591
         [EnumMember(Value = "validacao_biometrica_zona_cinzenta")]
         #pragma warning disable CS1591

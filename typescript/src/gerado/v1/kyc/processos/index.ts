@@ -63,6 +63,10 @@ export interface ProcessosRequestBuilder extends BaseRequestBuilder<ProcessosReq
  */
 export interface ProcessosRequestBuilderGetQueryParameters {
     /**
+     * CPF da pessoa de alguma posição (igualdade), com ou sem pontuação (`123.456.789-09` ou `12345678909`); exige dígitos verificadores válidos. Casa pelo digest gravado na posição; só filtra, a resposta nunca traz o CPF. Processo concluído já teve o digest descartado e não aparece por este filtro.
+     */
+    cpf?: string;
+    /**
      * `nextCursor` da página anterior.
      */
     cursor?: string;
@@ -78,7 +82,7 @@ export interface ProcessosRequestBuilderGetQueryParameters {
 /**
  * Uri template for the request builder.
  */
-export const ProcessosRequestBuilderUriTemplate = "{+baseurl}/v1/kyc/processos{?cursor*,estado*,limit*}";
+export const ProcessosRequestBuilderUriTemplate = "{+baseurl}/v1/kyc/processos{?cpf*,cursor*,estado*,limit*}";
 export const GetEstadoQueryParameterTypeObject = {
     Aberto: "aberto",
     Encerrando: "encerrando",

@@ -113,7 +113,8 @@ func Novo(opcoes Opcoes) (*Cliente, error) {
 	// Fachadas criadas uma vez: o registro de ids recentes e as expirações das sessões vivem nelas.
 	c.dossies = &Dossies{api: c.api, n: c.interno}
 	c.facematch = &Facematch{api: c.api, n: c.interno, recentes: novosIDsRecentes(relogio)}
-	c.livenessPassiva = &LivenessPassiva{api: c.api, n: c.interno, recentes: novosIDsRecentes(relogio)}
+	c.livenessPassiva = &LivenessPassiva{api: c.api, n: c.interno, recentes: novosIDsRecentes(relogio),
+		expiracoes: map[string]time.Time{}}
 	c.liveness = &Liveness{api: c.api, n: c.interno, recentes: novosIDsRecentes(relogio), expiracoes: map[string]time.Time{}}
 	return c, nil
 }

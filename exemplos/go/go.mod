@@ -2,7 +2,7 @@ module exemplos/go
 
 go 1.26.0
 
-require github.com/PPID-Tecnologia/ppid-sdks/go v0.2.0
+require github.com/PPID-Tecnologia/ppid-sdks/go v0.3.0
 
 require (
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect

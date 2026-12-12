@@ -8,7 +8,7 @@ SDK de **servidor** da PPID para Go 1.26+. Troca a chave de API por token, renov
 ## Instalação
 
 ```bash
-go get github.com/PPID-Tecnologia/ppid-sdks/go@v0.2.0
+go get github.com/PPID-Tecnologia/ppid-sdks/go@v0.3.0
 ```
 
 ```go
@@ -95,6 +95,29 @@ defer pdf.Close()
 ```
 
 Em vez de `Selfie` pode-se passar `LivenessSessionID`. Prazo padrão de espera: 60 s (campo `Prazo`). A liveness passiva segue o mesmo modelo: `cliente.LivenessPassiva().Verificar(ctx, ppid.VerificacaoLivenessPassiva{Imagem: bytes})`.
+
+### Liveness passiva pela página hospedada
+
+Para a pessoa tirar a foto na página de captura da PPID (no navegador ou no SDK de captura), abra a operação com `AbrirCaptura`: o SDK devolve **somente** `ID`, `CaptureURL` e `ExpiraEm`; o `uploadToken` e o token de captura nunca saem dele.
+
+```go
+captura, err := cliente.LivenessPassiva().AbrirCaptura(ctx, ppid.NovaCapturaLivenessPassiva{
+	ReturnURL: "https://seusite.com.br/volta",
+	EstiloID:  "est_...", // opcional: estilo criado no portal
+})
+if err != nil {
+	return err
+}
+// responda ao app/navegador só com captura.CaptureURL
+
+resultado, err := cliente.LivenessPassiva().Aguardar(ctx, captura.ID) // prazo padrão: ExpiraEm + 30 s
+if err != nil {
+	return err
+}
+fmt.Println(resultado.GetDesfecho())
+```
+
+Só os campos informados vão no corpo. Numa operação que este cliente não abriu, o prazo padrão de `Aguardar` continua 60 s.
 
 `ppid.ImagemDeBase64` aceita base64 comum ou URL-safe, com ou sem preenchimento, com ou sem o prefixo `data:...;base64,`. Texto inválido dá `*ppid.Error` com `Code` `IMAGEM_INVALIDA`.
 

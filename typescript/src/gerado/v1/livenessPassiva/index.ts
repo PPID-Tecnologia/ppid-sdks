@@ -41,6 +41,7 @@ export interface LivenessPassivaRequestBuilder extends BaseRequestBuilder<Livene
      * @throws {ProblemDto} error when the service returns a 403 status code
      * @throws {ProblemDto} error when the service returns a 404 status code
      * @throws {ProblemDto} error when the service returns a 409 status code
+     * @throws {ProblemDto} error when the service returns a 422 status code
      * @throws {ProblemDto} error when the service returns a 503 status code
      */
      post(body: OpenLivenessPassivaDto, requestConfiguration?: RequestConfiguration<object> | undefined) : Promise<LivenessPassivaOperationDto | undefined>;
@@ -125,6 +126,7 @@ export const LivenessPassivaRequestBuilderRequestsMetadata: RequestsMetadata = {
             403: createProblemDtoFromDiscriminatorValue as ParsableFactory<Parsable>,
             404: createProblemDtoFromDiscriminatorValue as ParsableFactory<Parsable>,
             409: createProblemDtoFromDiscriminatorValue as ParsableFactory<Parsable>,
+            422: createProblemDtoFromDiscriminatorValue as ParsableFactory<Parsable>,
             503: createProblemDtoFromDiscriminatorValue as ParsableFactory<Parsable>,
         },
         adapterMethodName: "send",

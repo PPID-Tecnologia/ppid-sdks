@@ -42,7 +42,7 @@ public class ProcessosRequestBuilder extends BaseRequestBuilder {
      * @param requestAdapter The request adapter to use to execute the requests.
      */
     public ProcessosRequestBuilder(@jakarta.annotation.Nonnull final HashMap<String, Object> pathParameters, @jakarta.annotation.Nonnull final RequestAdapter requestAdapter) {
-        super(requestAdapter, "{+baseurl}/v1/kyc/processos{?cursor*,estado*,limit*}", pathParameters);
+        super(requestAdapter, "{+baseurl}/v1/kyc/processos{?cpf*,cursor*,estado*,limit*}", pathParameters);
     }
     /**
      * Instantiates a new {@link ProcessosRequestBuilder} and sets the default values.
@@ -50,7 +50,7 @@ public class ProcessosRequestBuilder extends BaseRequestBuilder {
      * @param requestAdapter The request adapter to use to execute the requests.
      */
     public ProcessosRequestBuilder(@jakarta.annotation.Nonnull final String rawUrl, @jakarta.annotation.Nonnull final RequestAdapter requestAdapter) {
-        super(requestAdapter, "{+baseurl}/v1/kyc/processos{?cursor*,estado*,limit*}", rawUrl);
+        super(requestAdapter, "{+baseurl}/v1/kyc/processos{?cpf*,cursor*,estado*,limit*}", rawUrl);
     }
     /**
      * Processos da empresa no ambiente da credencial, mais novos primeiro, por cursor
@@ -189,6 +189,11 @@ public class ProcessosRequestBuilder extends BaseRequestBuilder {
     @jakarta.annotation.Generated("com.microsoft.kiota")
     public class GetQueryParameters implements QueryParameters {
         /**
+         * CPF da pessoa de alguma posio (igualdade), com ou sem pontuao (`123.456.789-09` ou `12345678909`); exige dgitos verificadores vlidos. Casa pelo digest gravado na posio; s filtra, a resposta nunca traz o CPF. Processo concludo j teve o digest descartado e no aparece por este filtro.
+         */
+        @jakarta.annotation.Nullable
+        public String cpf;
+        /**
          * `nextCursor` da pgina anterior.
          */
         @jakarta.annotation.Nullable
@@ -211,6 +216,7 @@ public class ProcessosRequestBuilder extends BaseRequestBuilder {
         public Map<String, Object> toQueryParameters() {
             final Map<String, Object> allQueryParams = new HashMap();
             allQueryParams.put("estado", estado);
+            allQueryParams.put("cpf", cpf);
             allQueryParams.put("cursor", cursor);
             allQueryParams.put("limit", limit);
             return allQueryParams;

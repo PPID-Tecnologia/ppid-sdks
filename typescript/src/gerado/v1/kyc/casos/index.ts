@@ -67,6 +67,10 @@ export interface CasosRequestBuilderGetQueryParameters {
     ate?: string;
     coleta?: GetColetaQueryParameterType;
     /**
+     * CPF da pessoa informada na admissão (igualdade), com ou sem pontuação (`123.456.789-09` ou `12345678909`); exige dígitos verificadores válidos. Só filtra: a resposta nunca traz o CPF.
+     */
+    cpf?: string;
+    /**
      * `proximoCursor` da página anterior (opaco).
      */
     cursor?: string;
@@ -86,7 +90,7 @@ export type GetDecisaoQueryParameterType = (typeof GetDecisaoQueryParameterTypeO
 /**
  * Uri template for the request builder.
  */
-export const CasosRequestBuilderUriTemplate = "{+baseurl}/v1/kyc/casos{?ate*,coleta*,cursor*,decisao*,desde*,limite*,referenciaExterna*}";
+export const CasosRequestBuilderUriTemplate = "{+baseurl}/v1/kyc/casos{?ate*,coleta*,cpf*,cursor*,decisao*,desde*,limite*,referenciaExterna*}";
 /**
  * Metadata for all the navigation properties in the request builder.
  */

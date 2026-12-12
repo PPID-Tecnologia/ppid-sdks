@@ -28,13 +28,14 @@ class ProcessosRequestBuilderGetRequestConfiguration extends BaseRequestConfigur
 
     /**
      * Instantiates a new ProcessosRequestBuilderGetQueryParameters.
+     * @param string|null $cpf CPF da pessoa de alguma posição (igualdade), com ou sem pontuação (`123.456.789-09` ou `12345678909`); exige dígitos verificadores válidos. Casa pelo digest gravado na posição; só filtra, a resposta nunca traz o CPF. Processo concluído já teve o digest descartado e não aparece por este filtro.
      * @param string|null $cursor `nextCursor` da página anterior.
      * @param GetEstadoQueryParameterType|null $estado Só os processos neste estado.
      * @param string|null $limit Itens por página (padrão e máximo configurados).
      * @return ProcessosRequestBuilderGetQueryParameters
     */
-    public static function createQueryParameters(?string $cursor = null, ?GetEstadoQueryParameterType $estado = null, ?string $limit = null): ProcessosRequestBuilderGetQueryParameters {
-        return new ProcessosRequestBuilderGetQueryParameters($cursor, $estado, $limit);
+    public static function createQueryParameters(?string $cpf = null, ?string $cursor = null, ?GetEstadoQueryParameterType $estado = null, ?string $limit = null): ProcessosRequestBuilderGetQueryParameters {
+        return new ProcessosRequestBuilderGetQueryParameters($cpf, $cursor, $estado, $limit);
     }
 
 }

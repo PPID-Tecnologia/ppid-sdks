@@ -9,6 +9,8 @@ const (
 	LIVENESS_REPROVADA_CASODECISAODETALHEDTO_MOTIVOS CasoDecisaoDetalheDto_motivos = iota
 	FACEMATCH_ABAIXO_DO_LIMIAR_CASODECISAODETALHEDTO_MOTIVOS
 	VALIDACAO_BIOMETRICA_ABAIXO_DO_LIMIAR_CASODECISAODETALHEDTO_MOTIVOS
+	VALIDACAO_BIOMETRICA_FACE_RESTRITA_CASODECISAODETALHEDTO_MOTIVOS
+	VALIDACAO_BIOMETRICA_CERTIFICACAO_NEGATIVA_CASODECISAODETALHEDTO_MOTIVOS
 	COLETA_NAO_CONCLUIDA_CASODECISAODETALHEDTO_MOTIVOS
 	BIOMETRIA_CONFLITANTE_CASODECISAODETALHEDTO_MOTIVOS
 	FALHA_TECNICA_CASODECISAODETALHEDTO_MOTIVOS
@@ -27,6 +29,8 @@ const (
 	VALIDACAO_BIOMETRICA_BIOMETRIA_INDISPONIVEL_CASODECISAODETALHEDTO_MOTIVOS
 	VALIDACAO_BIOMETRICA_PROBABILIDADE_BAIXA_CASODECISAODETALHEDTO_MOTIVOS
 	VALIDACAO_BIOMETRICA_DIVERGENCIA_DADOS_CASODECISAODETALHEDTO_MOTIVOS
+	VALIDACAO_BIOMETRICA_BASE_CONFLITANTE_CASODECISAODETALHEDTO_MOTIVOS
+	VALIDACAO_BIOMETRICA_IMAGEM_RECUSADA_CASODECISAODETALHEDTO_MOTIVOS
 	VALIDACAO_BIOMETRICA_ZONA_CINZENTA_CASODECISAODETALHEDTO_MOTIVOS
 	DADOS_CPF_DIVERGENTE_CASODECISAODETALHEDTO_MOTIVOS
 	DADOS_NASCIMENTO_DIVERGENTE_CASODECISAODETALHEDTO_MOTIVOS
@@ -36,7 +40,7 @@ const (
 )
 
 func (i CasoDecisaoDetalheDto_motivos) String() string {
-	return []string{"liveness_reprovada", "facematch_abaixo_do_limiar", "validacao_biometrica_abaixo_do_limiar", "coleta_nao_concluida", "biometria_conflitante", "falha_tecnica", "liveness_nao_aprovada", "documento_nao_concluido", "documento_tipo_nao_aceito", "documento_vencido", "documento_obrigatorio_ausente", "documento_confianca_baixa", "facematch_sem_rosto_documento", "facematch_imagem_inadequada", "facematch_zona_cinzenta", "validacao_biometrica_sem_cpf", "validacao_biometrica_indisponivel", "validacao_biometrica_incerto", "validacao_biometrica_biometria_indisponivel", "validacao_biometrica_probabilidade_baixa", "validacao_biometrica_divergencia_dados", "validacao_biometrica_zona_cinzenta", "dados_cpf_divergente", "dados_nascimento_divergente", "dados_nome_divergente", "dados_nao_conferidos", "politica_aprovada"}[i]
+	return []string{"liveness_reprovada", "facematch_abaixo_do_limiar", "validacao_biometrica_abaixo_do_limiar", "validacao_biometrica_face_restrita", "validacao_biometrica_certificacao_negativa", "coleta_nao_concluida", "biometria_conflitante", "falha_tecnica", "liveness_nao_aprovada", "documento_nao_concluido", "documento_tipo_nao_aceito", "documento_vencido", "documento_obrigatorio_ausente", "documento_confianca_baixa", "facematch_sem_rosto_documento", "facematch_imagem_inadequada", "facematch_zona_cinzenta", "validacao_biometrica_sem_cpf", "validacao_biometrica_indisponivel", "validacao_biometrica_incerto", "validacao_biometrica_biometria_indisponivel", "validacao_biometrica_probabilidade_baixa", "validacao_biometrica_divergencia_dados", "validacao_biometrica_base_conflitante", "validacao_biometrica_imagem_recusada", "validacao_biometrica_zona_cinzenta", "dados_cpf_divergente", "dados_nascimento_divergente", "dados_nome_divergente", "dados_nao_conferidos", "politica_aprovada"}[i]
 }
 
 func ParseCasoDecisaoDetalheDto_motivos(v string) (any, error) {
@@ -48,6 +52,10 @@ func ParseCasoDecisaoDetalheDto_motivos(v string) (any, error) {
 		result = FACEMATCH_ABAIXO_DO_LIMIAR_CASODECISAODETALHEDTO_MOTIVOS
 	case "validacao_biometrica_abaixo_do_limiar":
 		result = VALIDACAO_BIOMETRICA_ABAIXO_DO_LIMIAR_CASODECISAODETALHEDTO_MOTIVOS
+	case "validacao_biometrica_face_restrita":
+		result = VALIDACAO_BIOMETRICA_FACE_RESTRITA_CASODECISAODETALHEDTO_MOTIVOS
+	case "validacao_biometrica_certificacao_negativa":
+		result = VALIDACAO_BIOMETRICA_CERTIFICACAO_NEGATIVA_CASODECISAODETALHEDTO_MOTIVOS
 	case "coleta_nao_concluida":
 		result = COLETA_NAO_CONCLUIDA_CASODECISAODETALHEDTO_MOTIVOS
 	case "biometria_conflitante":
@@ -84,6 +92,10 @@ func ParseCasoDecisaoDetalheDto_motivos(v string) (any, error) {
 		result = VALIDACAO_BIOMETRICA_PROBABILIDADE_BAIXA_CASODECISAODETALHEDTO_MOTIVOS
 	case "validacao_biometrica_divergencia_dados":
 		result = VALIDACAO_BIOMETRICA_DIVERGENCIA_DADOS_CASODECISAODETALHEDTO_MOTIVOS
+	case "validacao_biometrica_base_conflitante":
+		result = VALIDACAO_BIOMETRICA_BASE_CONFLITANTE_CASODECISAODETALHEDTO_MOTIVOS
+	case "validacao_biometrica_imagem_recusada":
+		result = VALIDACAO_BIOMETRICA_IMAGEM_RECUSADA_CASODECISAODETALHEDTO_MOTIVOS
 	case "validacao_biometrica_zona_cinzenta":
 		result = VALIDACAO_BIOMETRICA_ZONA_CINZENTA_CASODECISAODETALHEDTO_MOTIVOS
 	case "dados_cpf_divergente":

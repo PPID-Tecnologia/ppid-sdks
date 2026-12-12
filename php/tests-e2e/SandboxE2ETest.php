@@ -113,6 +113,20 @@ final class SandboxE2ETest extends TestCase
         );
     }
 
+    public function testE7_liveness_passiva_abre_captura(): void
+    {
+        $aberta = self::$cliente->livenessPassiva()->abrirCaptura(cenarioSandbox: 'aprovada');
+        $campos = array_keys(get_object_vars($aberta));
+        sort($campos);
+        self::assertSame(['captureUrl', 'expiraEm', 'id'], $campos);
+        // Sem imprimir a URL: o token de captura está no fragmento (assertTrue não mostra o valor na falha).
+        self::assertTrue(str_starts_with($aberta->captureUrl, 'https://'), 'captureUrl deveria começar com https://');
+        self::assertTrue(str_contains($aberta->captureUrl, '#t='), 'captureUrl deveria trazer o token no fragmento #t=');
+        $lida = self::$cliente->livenessPassiva()->obter($aberta->id);
+        // Ninguém capturou ainda: a operação espera o envio da página.
+        self::assertSame('aguardando_envio', $lida->getEstado()?->value());
+    }
+
     public function testE6_idempotencia(): void
     {
         $chave = bin2hex(random_bytes(16));

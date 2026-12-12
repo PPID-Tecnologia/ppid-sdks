@@ -12,17 +12,24 @@ import br.com.ppid.sdk.gerado.models.LivenessPassivaResultadoDtoEstado;
 import br.com.ppid.sdk.gerado.models.OpenLivenessPassivaDto;
 import br.com.ppid.sdk.nucleo.NucleoInterno;
 import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Liveness passiva: uma foto, um desfecho. Seguro para várias threads. */
 public final class LivenessPassiva {
-    /** Prazo padrão do {@code aguardar}. */
+    /** Prazo padrão do {@code aguardar} de uma operação que não foi aberta por {@link #abrirCaptura} deste cliente. */
     public static final Duration PRAZO_PADRAO = Duration.ofSeconds(60);
+    /** Folga depois de {@code expiraEm} no prazo padrão da espera de uma captura aberta por este cliente. */
+    public static final Duration FOLGA_EXPIRACAO = Duration.ofSeconds(30);
 
     private final PpidApi api;
     private final NucleoInterno interno;
     /** Ids criados por este cliente, para esperar a operação chegar ao KYC logo depois da criação. */
     private final Propagacao.Recentes recentes;
+    /** id da operação aberta por {@link #abrirCaptura} → {@code expiraEm} em ms; entradas vencidas saem a cada abertura. */
+    private final Map<String, Long> expiracoes = new ConcurrentHashMap<>();
 
     /** Uso interno: as fachadas são obtidas por {@code cliente.livenessPassiva()}. */
     public LivenessPassiva(PpidApi api, NucleoInterno interno) {
@@ -118,6 +125,99 @@ public final class LivenessPassiva {
         }
     }
 
+    /**
+     * Liveness passiva aberta para a página hospedada: a pessoa abre {@code captureUrl} (no navegador ou no SDK de
+     * captura). Não carrega o {@code uploadToken} nem o token de captura.
+     */
+    public record CapturaLivenessPassiva(String id, String captureUrl, OffsetDateTime expiraEm) {
+    }
+
+    /** Parâmetros de {@link #abrirCaptura}; todos opcionais. */
+    public static final class AbrirCapturaParams {
+        private final String returnUrl;
+        private final String estiloId;
+        private final String chaveIdempotencia;
+        private final String cenarioSandbox;
+
+        private AbrirCapturaParams(Builder b) {
+            this.returnUrl = b.returnUrl;
+            this.estiloId = b.estiloId;
+            this.chaveIdempotencia = b.chaveIdempotencia;
+            this.cenarioSandbox = b.cenarioSandbox;
+        }
+
+        public static Builder builder() {
+            return new Builder();
+        }
+
+        /** Montagem dos parâmetros. */
+        public static final class Builder {
+            private String returnUrl;
+            private String estiloId;
+            private String chaveIdempotencia;
+            private String cenarioSandbox;
+
+            private Builder() {
+            }
+
+            /** Para onde a página de captura volta (precisa estar na lista de URLs de retorno do Cliente). */
+            public Builder returnUrl(String returnUrl) {
+                this.returnUrl = returnUrl;
+                return this;
+            }
+
+            /** Estilo da página de captura criado no portal. */
+            public Builder estiloId(String estiloId) {
+                this.estiloId = estiloId;
+                return this;
+            }
+
+            public Builder chaveIdempotencia(String chaveIdempotencia) {
+                this.chaveIdempotencia = chaveIdempotencia;
+                return this;
+            }
+
+            /** Só sandbox ({@code X-Sandbox-Scenario}), ex.: {@code aprovada}. */
+            public Builder cenarioSandbox(String cenarioSandbox) {
+                this.cenarioSandbox = cenarioSandbox;
+                return this;
+            }
+
+            public AbrirCapturaParams build() {
+                return new AbrirCapturaParams(this);
+            }
+        }
+    }
+
+    /** Abre a operação para a página hospedada, sem parâmetros. */
+    public CapturaLivenessPassiva abrirCaptura() {
+        return abrirCaptura(AbrirCapturaParams.builder().build());
+    }
+
+    /**
+     * Abre a operação para a página hospedada e devolve só {@code id}, {@code captureUrl} e {@code expiraEm}: a pessoa
+     * faz a captura e a página envia a imagem. O {@code uploadToken} e o token de captura nunca saem do SDK.
+     */
+    public CapturaLivenessPassiva abrirCaptura(AbrirCapturaParams params) {
+        OpenLivenessPassivaDto corpo = new OpenLivenessPassivaDto();
+        if (params.returnUrl != null) {
+            corpo.setReturnUrl(params.returnUrl);
+        }
+        if (params.estiloId != null) {
+            corpo.setEstiloId(params.estiloId);
+        }
+        LivenessPassivaOperationDto operacao = exigir(api.v1().livenessPassiva().post(corpo,
+                cfg -> Comum.cabecalhosCriacao(cfg, params.chaveIdempotencia, params.cenarioSandbox)), "a abertura da liveness passiva");
+        String id = exigirId(operacao.getId(), "a abertura da liveness passiva");
+        String captureUrl = exigirId(operacao.getCaptureUrl(), "a abertura da liveness passiva");
+        OffsetDateTime expiraEm = exigir(operacao.getExpiraEm(), "a abertura da liveness passiva");
+        long agora = interno.relogio().agora();
+        expiracoes.values().removeIf(ate -> ate + FOLGA_EXPIRACAO.toMillis() < agora);
+        expiracoes.put(id, expiraEm.toInstant().toEpochMilli());
+        recentes.registrar(id);
+        return new CapturaLivenessPassiva(id, captureUrl, expiraEm);
+    }
+
     /** Abre a operação, envia a foto e espera {@code estado: concluida}. */
     public LivenessPassivaResultadoDto verificar(VerificarParams params) {
         LivenessPassivaEnvioDto envio = new LivenessPassivaEnvioDto();
@@ -147,16 +247,23 @@ public final class LivenessPassiva {
                 "a leitura da liveness passiva");
     }
 
-    /** Espera {@code estado: concluida}. Prazo padrão 60 s. */
+    /**
+     * Espera {@code estado: concluida}. Prazo padrão: {@code expiraEm} + 30 s numa operação aberta por
+     * {@link #abrirCaptura} deste cliente; 60 s nas demais.
+     */
     public LivenessPassivaResultadoDto aguardar(String id) {
         return aguardar(id, OpcoesAguardar.padrao());
     }
 
     public LivenessPassivaResultadoDto aguardar(String id, OpcoesAguardar opcoes) {
+        Long expiraEm = expiracoes.get(id);
+        Duration padrao = expiraEm != null
+                ? Duration.ofMillis(Math.max(0, expiraEm - interno.relogio().agora())).plus(FOLGA_EXPIRACAO)
+                : PRAZO_PADRAO;
         return Aguardar.aguardar(
                 o -> api.v1().livenessPassiva().byId(id).get(cfg -> cfg.options.addAll(o)),
                 resultado -> resultado.getEstado() == LivenessPassivaResultadoDtoEstado.Concluida,
-                opcoes.prazoOu(PRAZO_PADRAO), id, interno.relogio(), "a liveness passiva", () -> recentes.limite(id));
+                opcoes.prazoOu(padrao), id, interno.relogio(), "a liveness passiva", () -> recentes.limite(id));
     }
 
     @Override

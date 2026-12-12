@@ -18,6 +18,8 @@ type DossiesRequestBuilder struct {
 type DossiesRequestBuilderGetQueryParameters struct {
 	// `nextCursor` da página anterior.
 	Cursor *string "uriparametername:\"cursor\""
+	// CPF (11 dígitos) ou CNPJ (14 posições) informado como entrada do dossiê (`cpf` ou `cnpj`), com ou sem pontuação; exige dígitos verificadores válidos. Só filtra: a resposta nunca traz o documento. Dossiê com o conteúdo já descartado (retenção) não aparece por este filtro. Não combina com `idempotencyKey`.
+	Documento *string "uriparametername:\"documento\""
 	// Chave de idempotência do envio, do próprio ator (não combina com `limit` nem `cursor`).
 	IdempotencyKey *string "uriparametername:\"idempotencyKey\""
 	// Itens por página (padrão e máximo configurados).
@@ -58,7 +60,7 @@ func (m *DossiesRequestBuilder) ByDossierId(dossierId string) *DossiesWithDossie
 // NewDossiesRequestBuilderInternal instantiates a new DossiesRequestBuilder and sets the default values.
 func NewDossiesRequestBuilderInternal(pathParameters map[string]string, requestAdapter i2ae4187f7daee263371cb1c977df639813ab50ffa529013b7437480d1ec0158f.RequestAdapter) *DossiesRequestBuilder {
 	m := &DossiesRequestBuilder{
-		BaseRequestBuilder: *i2ae4187f7daee263371cb1c977df639813ab50ffa529013b7437480d1ec0158f.NewBaseRequestBuilder(requestAdapter, "{+baseurl}/v1/dossies{?cursor*,idempotencyKey*,limit*}", pathParameters),
+		BaseRequestBuilder: *i2ae4187f7daee263371cb1c977df639813ab50ffa529013b7437480d1ec0158f.NewBaseRequestBuilder(requestAdapter, "{+baseurl}/v1/dossies{?cursor*,documento*,idempotencyKey*,limit*}", pathParameters),
 	}
 	return m
 }

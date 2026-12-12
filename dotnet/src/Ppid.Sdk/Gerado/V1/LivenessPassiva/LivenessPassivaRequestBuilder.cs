@@ -88,6 +88,7 @@ namespace Ppid.Sdk.Gerado.V1.LivenessPassiva
         /// <exception cref="global::Ppid.Sdk.Gerado.Models.ProblemDto">When receiving a 403 status code</exception>
         /// <exception cref="global::Ppid.Sdk.Gerado.Models.ProblemDto">When receiving a 404 status code</exception>
         /// <exception cref="global::Ppid.Sdk.Gerado.Models.ProblemDto">When receiving a 409 status code</exception>
+        /// <exception cref="global::Ppid.Sdk.Gerado.Models.ProblemDto">When receiving a 422 status code</exception>
         /// <exception cref="global::Ppid.Sdk.Gerado.Models.ProblemDto">When receiving a 503 status code</exception>
 #if NETSTANDARD2_1_OR_GREATER || NETCOREAPP3_1_OR_GREATER
 #nullable enable
@@ -108,6 +109,7 @@ namespace Ppid.Sdk.Gerado.V1.LivenessPassiva
                 { "403", global::Ppid.Sdk.Gerado.Models.ProblemDto.CreateFromDiscriminatorValue },
                 { "404", global::Ppid.Sdk.Gerado.Models.ProblemDto.CreateFromDiscriminatorValue },
                 { "409", global::Ppid.Sdk.Gerado.Models.ProblemDto.CreateFromDiscriminatorValue },
+                { "422", global::Ppid.Sdk.Gerado.Models.ProblemDto.CreateFromDiscriminatorValue },
                 { "503", global::Ppid.Sdk.Gerado.Models.ProblemDto.CreateFromDiscriminatorValue },
             };
             return await RequestAdapter.SendAsync<global::Ppid.Sdk.Gerado.Models.LivenessPassivaOperationDto>(requestInfo, global::Ppid.Sdk.Gerado.Models.LivenessPassivaOperationDto.CreateFromDiscriminatorValue, errorMapping, cancellationToken).ConfigureAwait(false);

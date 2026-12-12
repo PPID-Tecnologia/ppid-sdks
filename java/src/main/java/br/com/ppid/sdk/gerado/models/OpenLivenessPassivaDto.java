@@ -14,6 +14,14 @@ public class OpenLivenessPassivaDto implements AdditionalDataHolder, Parsable {
      */
     private Map<String, Object> additionalData;
     /**
+     * Estilo da pgina de captura (cor principal e logo) criado pela empresa no portal (pgina Estilos da captura); vale a verso vigente na criao, mesmo que o estilo mude depois. Removido, inexistente ou de outra empresa  422 `CAPTURE_STYLE_NOT_FOUND`. Ausente: o estilo padro da empresa (sem padro, o visual da PPID).
+     */
+    private String estiloId;
+    /**
+     * Para onde a pgina de captura volta. Depois de normalizada, precisa ser igual a uma entrada da lista de URLs de retorno do Cliente no ambiente da credencial ou comear por uma entrada terminada em `/`; seno 422 `RETURN_URL_NOT_ALLOWED`. Ausente: volta para a entrada padro da lista (sem padro, sem retorno).
+     */
+    private String returnUrl;
+    /**
      * Instantiates a new {@link OpenLivenessPassivaDto} and sets the default values.
      */
     public OpenLivenessPassivaDto() {
@@ -38,13 +46,31 @@ public class OpenLivenessPassivaDto implements AdditionalDataHolder, Parsable {
         return this.additionalData;
     }
     /**
+     * Gets the estiloId property value. Estilo da pgina de captura (cor principal e logo) criado pela empresa no portal (pgina Estilos da captura); vale a verso vigente na criao, mesmo que o estilo mude depois. Removido, inexistente ou de outra empresa  422 `CAPTURE_STYLE_NOT_FOUND`. Ausente: o estilo padro da empresa (sem padro, o visual da PPID).
+     * @return a {@link String}
+     */
+    @jakarta.annotation.Nullable
+    public String getEstiloId() {
+        return this.estiloId;
+    }
+    /**
      * The deserialization information for the current model
      * @return a {@link Map<String, java.util.function.Consumer<ParseNode>>}
      */
     @jakarta.annotation.Nonnull
     public Map<String, java.util.function.Consumer<ParseNode>> getFieldDeserializers() {
-        final HashMap<String, java.util.function.Consumer<ParseNode>> deserializerMap = new HashMap<String, java.util.function.Consumer<ParseNode>>(0);
+        final HashMap<String, java.util.function.Consumer<ParseNode>> deserializerMap = new HashMap<String, java.util.function.Consumer<ParseNode>>(2);
+        deserializerMap.put("estiloId", (n) -> { this.setEstiloId(n.getStringValue()); });
+        deserializerMap.put("returnUrl", (n) -> { this.setReturnUrl(n.getStringValue()); });
         return deserializerMap;
+    }
+    /**
+     * Gets the returnUrl property value. Para onde a pgina de captura volta. Depois de normalizada, precisa ser igual a uma entrada da lista de URLs de retorno do Cliente no ambiente da credencial ou comear por uma entrada terminada em `/`; seno 422 `RETURN_URL_NOT_ALLOWED`. Ausente: volta para a entrada padro da lista (sem padro, sem retorno).
+     * @return a {@link String}
+     */
+    @jakarta.annotation.Nullable
+    public String getReturnUrl() {
+        return this.returnUrl;
     }
     /**
      * Serializes information the current object
@@ -52,6 +78,8 @@ public class OpenLivenessPassivaDto implements AdditionalDataHolder, Parsable {
      */
     public void serialize(@jakarta.annotation.Nonnull final SerializationWriter writer) {
         Objects.requireNonNull(writer);
+        writer.writeStringValue("estiloId", this.getEstiloId());
+        writer.writeStringValue("returnUrl", this.getReturnUrl());
         writer.writeAdditionalData(this.getAdditionalData());
     }
     /**
@@ -60,5 +88,19 @@ public class OpenLivenessPassivaDto implements AdditionalDataHolder, Parsable {
      */
     public void setAdditionalData(@jakarta.annotation.Nullable final Map<String, Object> value) {
         this.additionalData = value;
+    }
+    /**
+     * Sets the estiloId property value. Estilo da pgina de captura (cor principal e logo) criado pela empresa no portal (pgina Estilos da captura); vale a verso vigente na criao, mesmo que o estilo mude depois. Removido, inexistente ou de outra empresa  422 `CAPTURE_STYLE_NOT_FOUND`. Ausente: o estilo padro da empresa (sem padro, o visual da PPID).
+     * @param value Value to set for the estiloId property.
+     */
+    public void setEstiloId(@jakarta.annotation.Nullable final String value) {
+        this.estiloId = value;
+    }
+    /**
+     * Sets the returnUrl property value. Para onde a pgina de captura volta. Depois de normalizada, precisa ser igual a uma entrada da lista de URLs de retorno do Cliente no ambiente da credencial ou comear por uma entrada terminada em `/`; seno 422 `RETURN_URL_NOT_ALLOWED`. Ausente: volta para a entrada padro da lista (sem padro, sem retorno).
+     * @param value Value to set for the returnUrl property.
+     */
+    public void setReturnUrl(@jakarta.annotation.Nullable final String value) {
+        this.returnUrl = value;
     }
 }

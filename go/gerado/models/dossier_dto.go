@@ -14,7 +14,7 @@ type DossierDto struct {
 	admittedAt *string
 	// Pedido de cancelamento.
 	cancelRequestedAt *string
-	// Prazo absoluto da execução: admissão + 120 s.
+	// Prazo absoluto da execução: admissão + 120 s, ou até 10 min no produto de longa duração.
 	deadline *string
 	// Despacho ao fornecedor.
 	dispatchedAt *string
@@ -65,7 +65,7 @@ func (m *DossierDto) GetCancelRequestedAt() *string {
 	return m.cancelRequestedAt
 }
 
-// GetDeadline gets the deadline property value. Prazo absoluto da execução: admissão + 120 s.
+// GetDeadline gets the deadline property value. Prazo absoluto da execução: admissão + 120 s, ou até 10 min no produto de longa duração.
 // returns a *string when successful
 func (m *DossierDto) GetDeadline() *string {
 	return m.deadline
@@ -330,7 +330,7 @@ func (m *DossierDto) SetCancelRequestedAt(value *string) {
 	m.cancelRequestedAt = value
 }
 
-// SetDeadline sets the deadline property value. Prazo absoluto da execução: admissão + 120 s.
+// SetDeadline sets the deadline property value. Prazo absoluto da execução: admissão + 120 s, ou até 10 min no produto de longa duração.
 func (m *DossierDto) SetDeadline(value *string) {
 	m.deadline = value
 }
