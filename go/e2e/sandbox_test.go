@@ -227,3 +227,48 @@ func TestE6_Idempotencia(t *testing.T) {
 		t.Fatalf("a mesma chave deve devolver o mesmo dossiê: %v e %v", a.GetId(), b.GetId())
 	}
 }
+
+func TestE7_LivenessPassivaAbreCaptura(t *testing.T) {
+	amb := novoAmbiente(t)
+	ctx := contexto(t)
+	aberta, err := amb.cliente.LivenessPassiva().AbrirCaptura(ctx, ppid.NovaCapturaLivenessPassiva{CenarioSandbox: "aprovada"})
+	if err != nil {
+		t.Fatalf("abrir captura: %v", err)
+	}
+	// Só id, captureUrl e expiraEm: o uploadToken e o token de captura não saem do SDK.
+	bruto, err := json.Marshal(aberta)
+	if err != nil {
+		t.Fatalf("serializar a captura: %v", err)
+	}
+	var campos map[string]any
+	if err := json.Unmarshal(bruto, &campos); err != nil {
+		t.Fatalf("ler a captura serializada: %v", err)
+	}
+	chaves := make([]string, 0, len(campos))
+	for k := range campos {
+		chaves = append(chaves, k)
+	}
+	slices.Sort(chaves)
+	if !slices.Equal(chaves, []string{"captureUrl", "expiraEm", "id"}) {
+		t.Fatalf("campos da captura: %v", chaves)
+	}
+	if aberta.ID == "" {
+		t.Fatal("id da captura vazio")
+	}
+	// Sem imprimir a URL: o token de captura está no fragmento.
+	if !strings.HasPrefix(aberta.CaptureURL, "https://") {
+		t.Fatal("captureUrl precisa ser https")
+	}
+	if !strings.Contains(aberta.CaptureURL, "#t=") {
+		t.Fatal("captureUrl precisa levar o token de captura no fragmento (#t=)")
+	}
+
+	lida, err := amb.cliente.LivenessPassiva().Obter(ctx, aberta.ID)
+	if err != nil {
+		t.Fatalf("obter: %v", err)
+	}
+	// Ninguém capturou ainda: a operação espera o envio da página.
+	if lida.GetEstado() == nil || *lida.GetEstado() != models.AGUARDANDO_ENVIO_LIVENESSPASSIVARESULTADODTO_ESTADO {
+		t.Fatalf("estado: esperado aguardando_envio, obtido %v", lida.GetEstado())
+	}
+}

@@ -805,6 +805,82 @@ func TestLivenessSessaoDesconhecidaTemPrazoPadraoDe10Min(t *testing.T) {
 	igual(t, 10*time.Minute, soma, "soma das esperas")
 }
 
+// ---------------------------------------------------------------- liveness passiva pela página hospedada
+
+var capturaPassivaAberta = map[string]any{"id": "lvp_x", "uploadToken": "u", "captureToken": "c",
+	"captureUrl": "https://c/#t=c", "expiraEm": agoraISO}
+
+func TestAbrirCapturaDevolveSoIDCaptureURLEExpiraEmEMandaReturnURLEEstiloID(t *testing.T) {
+	c := montar(t, func(_ ensaio.Chamada, w http.ResponseWriter, _ *http.Request, _ int) {
+		ensaio.JSON(w, 201, map[string]any{"id": "lvp_x", "uploadToken": "upl-segredo", "captureToken": "cap-segredo",
+			"captureUrl": "https://acme.ppid.app.br/onboarding/liveness-passiva#t=cap-segredo", "expiraEm": agoraISO})
+	}, nil, nil)
+	a, err := c.cliente.LivenessPassiva().AbrirCaptura(context.Background(), NovaCapturaLivenessPassiva{
+		ReturnURL: "https://cliente.exemplo/volta", EstiloID: "est_x", CenarioSandbox: "aprovada"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	igual(t, "lvp_x", a.ID, "id")
+	igual(t, "https://acme.ppid.app.br/onboarding/liveness-passiva#t=cap-segredo", a.CaptureURL, "captureUrl")
+	igual(t, agoraISO, a.ExpiraEm.UTC().Format("2006-01-02T15:04:05.000Z"), "expiraEm")
+	igual(t, 3, reflect.TypeOf(a).NumField(), "campos de CapturaLivenessPassiva")
+	j, _ := json.Marshal(a)
+	for _, texto := range []string{string(j), fmt.Sprintf("%+v", a), fmt.Sprintf("%#v", a)} {
+		if strings.Contains(texto, "upl-segredo") {
+			t.Fatalf("a captura expõe o uploadToken: %s", texto)
+		}
+	}
+	jsonIgual(t, `{"id":"lvp_x","captureUrl":"https://acme.ppid.app.br/onboarding/liveness-passiva#t=cap-segredo","expiraEm":"2026-12-02T12:00:00Z"}`,
+		string(j), "JSON da captura")
+	pedido := c.srv.DoCaminho("POST", "/v1/liveness-passiva")[0]
+	jsonIgual(t, `{"returnUrl":"https://cliente.exemplo/volta","estiloId":"est_x"}`, pedido.Corpo, "corpo")
+	if !uuidV4.MatchString(pedido.Cabecalhos.Get("Idempotency-Key")) {
+		t.Fatalf("Idempotency-Key: %q", pedido.Cabecalhos.Get("Idempotency-Key"))
+	}
+	igual(t, "aprovada", pedido.Cabecalhos.Get("X-Sandbox-Scenario"), "cenário")
+}
+
+func TestAbrirCapturaSemParametrosMandaCorpoVazio(t *testing.T) {
+	c := montar(t, func(_ ensaio.Chamada, w http.ResponseWriter, _ *http.Request, _ int) {
+		ensaio.JSON(w, 201, capturaPassivaAberta)
+	}, nil, nil)
+	if _, err := c.cliente.LivenessPassiva().AbrirCaptura(context.Background(), NovaCapturaLivenessPassiva{}); err != nil {
+		t.Fatal(err)
+	}
+	jsonIgual(t, `{}`, c.srv.DoCaminho("POST", "/v1/liveness-passiva")[0].Corpo, "corpo")
+}
+
+func TestLivenessPassivaPrazoPadraoDeCapturaAbertaEExpiraEmMais30s(t *testing.T) {
+	relogio := ensaio.NovoRelogioFalso()
+	c := montar(t, func(ch ensaio.Chamada, w http.ResponseWriter, _ *http.Request, _ int) {
+		if ch.Metodo == "POST" {
+			ensaio.JSON(w, 201, map[string]any{"id": "lvp_x", "uploadToken": "u", "captureToken": "c", "captureUrl": "https://c/#t=c",
+				"expiraEm": relogio.Agora().Add(300 * time.Second).Format(time.RFC3339Nano)})
+			return
+		}
+		ensaio.JSON(w, 200, passivaJSON("aguardando_envio", nil))
+	}, comRelogio(relogio), nil)
+	ctx := context.Background()
+	if _, err := c.cliente.LivenessPassiva().AbrirCaptura(ctx, NovaCapturaLivenessPassiva{}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := c.cliente.LivenessPassiva().Aguardar(ctx, "lvp_x")
+	tempoEsgotado(t, err, "lvp_x")
+	soma, _ := somaEsperas(relogio)
+	igual(t, 330*time.Second, soma, "soma das esperas")
+}
+
+func TestLivenessPassivaNaoAbertaPorEsteClienteTemPrazoPadraoDe60s(t *testing.T) {
+	relogio := ensaio.NovoRelogioFalso()
+	c := montar(t, func(_ ensaio.Chamada, w http.ResponseWriter, _ *http.Request, _ int) {
+		ensaio.JSON(w, 200, passivaJSON("aguardando_envio", nil))
+	}, comRelogio(relogio), nil)
+	_, err := c.cliente.LivenessPassiva().Aguardar(context.Background(), "lvp_outra")
+	tempoEsgotado(t, err, "lvp_outra")
+	soma, _ := somaEsperas(relogio)
+	igual(t, 60*time.Second, soma, "soma das esperas")
+}
+
 // ---------------------------------------------------------------- propagação ao KYC
 
 var (
@@ -953,6 +1029,32 @@ func TestObterLogoDepoisDeAbrirASessaoRepeteO404ELeASessao(t *testing.T) {
 	}
 	igual(t, "criada", s.GetEstado().String(), "estado")
 	igual(t, 2, len(c.srv.DoCaminho("GET", "/v1/liveness/sessoes/lvs_x")), "leituras")
+	esperas(t, relogio, 250)
+}
+
+func TestObterLogoDepoisDeAbrirACapturaPassivaRepeteO404(t *testing.T) {
+	relogio := ensaio.NovoRelogioFalso()
+	c := montar(t, func(ch ensaio.Chamada, w http.ResponseWriter, _ *http.Request, n int) {
+		switch {
+		case ch.Metodo == "POST":
+			ensaio.JSON(w, 201, capturaPassivaAberta)
+		case n < 1:
+			ensaio.Problema(w, 404, problemaNaoEncontrada, nil)
+		default:
+			ensaio.JSON(w, 200, passivaJSON("aguardando_envio", nil))
+		}
+	}, comRelogio(relogio), nil)
+	ctx := context.Background()
+	aberta, err := c.cliente.LivenessPassiva().AbrirCaptura(ctx, NovaCapturaLivenessPassiva{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := c.cliente.LivenessPassiva().Obter(ctx, aberta.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	igual(t, "aguardando_envio", r.GetEstado().String(), "estado")
+	igual(t, 2, len(c.srv.DoCaminho("GET", "/v1/liveness-passiva/lvp_x")), "leituras")
 	esperas(t, relogio, 250)
 }
 
