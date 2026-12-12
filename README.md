@@ -9,10 +9,10 @@ As cinco linguagens saem juntas, com o mesmo número de versão.
 | Linguagem | Instalação | Documentação |
 | --- | --- | --- |
 | TypeScript (Node 22+) | `npm i @ppid-tecnologia/sdk` | [typescript/README.md](typescript/README.md) |
-| Java 17+ | `br.com.ppid:ppid-sdk:0.2.0` (Maven Central) | [java/README.md](java/README.md) |
+| Java 17+ | `br.com.ppid:ppid-sdk:0.3.0` (Maven Central) | [java/README.md](java/README.md) |
 | .NET 8+ | `dotnet add package Ppid.Sdk` | [dotnet/README.md](dotnet/README.md) |
 | PHP 8.2+ | `composer require ppid-tecnologia/sdk` (Packagist) | [php/README.md](php/README.md) |
-| Go 1.26+ | `go get github.com/PPID-Tecnologia/ppid-sdks/go@v0.2.0` | [go/README.md](go/README.md) |
+| Go 1.26+ | `go get github.com/PPID-Tecnologia/ppid-sdks/go@v0.3.0` | [go/README.md](go/README.md) |
 
 ## Pastas
 

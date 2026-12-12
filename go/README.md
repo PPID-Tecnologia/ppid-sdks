@@ -8,7 +8,7 @@ SDK de **servidor** da PPID para Go 1.26+. Troca a chave de API por token, renov
 ## Instalação
 
 ```bash
-go get github.com/PPID-Tecnologia/ppid-sdks/go@v0.2.0
+go get github.com/PPID-Tecnologia/ppid-sdks/go@v0.3.0
 ```
 
 ```go
